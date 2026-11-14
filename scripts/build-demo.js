@@ -12,7 +12,15 @@ async function buildDemo() {
     const outputDirectory = path.join(root, "dist");
 
     await fs.mkdir(outputDirectory, { recursive: true });
-    await fs.copyFile(source, path.join(outputDirectory, "index.html"));
+    const html = await fs.readFile(source, "utf8");
+    const demoHtml = html.replace(
+        '<meta content="api" name="falai-mode"/>',
+        '<meta content="demo" name="falai-mode"/>'
+    );
+    if (demoHtml === html) {
+        throw new Error("Could not enable read-only demo mode in the built page.");
+    }
+    await fs.writeFile(path.join(outputDirectory, "index.html"), demoHtml, "utf8");
     console.log("Static demo built in dist/.");
 }
 

@@ -62,7 +62,7 @@ Os registros de demonstração alimentam os totais e o mapa. Denúncias enviadas
 
 ## Demonstração pública estática
 
-A versão servida em um domínio público entra automaticamente em modo somente leitura: mostra seis ocorrências fictícias no mapa e nos totais, sem conectar à API ou ao MySQL. Login, criação de conta, envio de denúncia e consulta pessoal de protocolo ficam desativados. O modo local (`localhost` ou `127.0.0.1`) continua usando a API.
+O build de demonstração mostra seis ocorrências fictícias no mapa e nos totais, sem conectar à API ou ao MySQL. Login, criação de conta, envio de denúncia e consulta pessoal de protocolo ficam desativados. Gere somente quando quiser uma vitrine sem recebimento de relatos:
 
 Para gerar os arquivos estáticos, na raiz do repositório:
 
@@ -70,7 +70,7 @@ Para gerar os arquivos estáticos, na raiz do repositório:
 node scripts/build-demo.js
 ```
 
-O resultado fica em `dist\`. Para publicar mantendo o repositório privado, uma opção é Cloudflare Pages:
+O resultado fica em `dist\`. Para publicar essa demonstração mantendo o repositório privado, uma opção é Cloudflare Pages:
 
 1. Entre na sua conta Cloudflare e crie um projeto Pages conectado ao GitHub.
 2. Autorize acesso somente ao repositório `GnielSo/FALAI3`, se a tela permitir selecionar repositórios.
@@ -80,3 +80,9 @@ O resultado fica em `dist\`. Para publicar mantendo o repositório privado, uma 
 **Segurança:** a integração GitHub do provedor recebe acesso ao código do repositório. Não informe senhas ou tokens no chat nem os inclua no build; esta demonstração não precisa de segredos. Não habilite cadastro real nem publique dados de cidadãos nessa versão estática.
 
 O mapa carrega a biblioteca Leaflet do unpkg e os blocos cartográficos do OpenStreetMap; ao visualizar o mapa, o navegador do visitante faz requisições a esses serviços. Antes de coletar relatos reais, publique também um aviso de privacidade e defina regras de retenção e atendimento dos dados.
+
+## Publicação com cadastro e denúncias reais
+
+O site pode ser navegado sem login. Ao clicar em **Registrar**, visitantes sem sessão são encaminhados ao login/cadastro do FALAI; a API já exige token para gravar uma denúncia. Cloudflare Pages hospeda somente o frontend: o backend FastAPI e o MySQL precisam de hospedagem própria, com URL HTTPS, CORS restrito ao domínio do site e segredos configurados no painel do provedor. O build `scripts/build-demo.js` é somente leitura e não deve ser usado para essa publicação conectada.
+
+Ainda não há uma URL pública de API nem um banco de produção configurados. Não habilite recebimento de relatos reais até que API, MySQL, política de privacidade, backups e testes de persistência estejam prontos.

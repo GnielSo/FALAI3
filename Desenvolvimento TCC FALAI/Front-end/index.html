@@ -5,7 +5,7 @@
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
   <title>FALAI | Denúncias urbanas de Manaus</title>
   <meta content="http://127.0.0.1:8001" name="falai-api-url"/>
-  <meta content="auto" name="falai-mode"/>
+  <meta content="api" name="falai-mode"/>
 
   <!-- Leaflet: biblioteca que cria o mapa interativo -->
   <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
@@ -700,11 +700,9 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      document.querySelector('meta[name="falai-api-url"]')?.content
      || "http://127.0.0.1:8001"
    ).replace(/\/+$/, "");
-   const configuredMode = document.querySelector('meta[name="falai-mode"]')?.content || "auto";
-   const localHosts = ["", "localhost", "127.0.0.1", "[::1]"];
+   const configuredMode = document.querySelector('meta[name="falai-mode"]')?.content || "api";
    const DEMO_MODE = configuredMode === "demo"
-     || new URLSearchParams(location.search).get("demo") === "1"
-     || (configuredMode === "auto" && !localHosts.includes(location.hostname.toLowerCase()));
+     || new URLSearchParams(location.search).get("demo") === "1";
    const DEMO_DENUNCIAS = [
      { categoria: "Buraco na via", gravidade: "Crítica", status: "Em Atendimento", bairro: "Cidade Nova", latitude: -3.0506, longitude: -59.96, data_criacao: "2026-10-12T12:00:00Z" },
      { categoria: "Iluminação pública", gravidade: "Média", status: "Validado", bairro: "Compensa", latitude: -3.1105, longitude: -60.0505, data_criacao: "2026-10-11T12:00:00Z" },
@@ -1061,6 +1059,12 @@ function go(id) {
     if (DEMO_MODE && ["registrar", "protocolo", "entrar", "perfil", "painel-admin"].includes(id)) {
         toast("Modo demonstração: cadastro, envio e consulta pessoal estão desativados.");
         return;
+    }
+
+    if (id === "registrar" && !localStorage.getItem("falai-token")) {
+        $("#loginmsg").textContent =
+            "Entre ou crie uma conta FALAI para registrar uma denúncia.";
+        id = "entrar";
     }
 
     // Alterna a página visível da aplicação
