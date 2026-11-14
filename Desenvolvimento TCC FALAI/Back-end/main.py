@@ -18,17 +18,34 @@ load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
+MYSQL_CONFIG = {
+    "host": os.getenv("MYSQL_HOST", "localhost"),
+    "user": os.getenv("MYSQL_USER"),
+    "password": os.getenv("MYSQL_PASSWORD"),
+    "database": os.getenv("MYSQL_DATABASE", "falai"),
+    "port": int(os.getenv("MYSQL_PORT", "3306")),
+}
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://127.0.0.1:5500,http://localhost:5500"
+    ).split(",")
+    if origin.strip()
+]
 
 if not JWT_SECRET:
-    raise RuntimeError("JWT_SECRET não configurada no arquivo .env")
+    raise RuntimeError("Configure JWT_SECRET no arquivo .env ou no ambiente.")
+
+if not MYSQL_CONFIG["user"] or not MYSQL_CONFIG["password"]:
+    raise RuntimeError(
+        "Configure MYSQL_USER e MYSQL_PASSWORD no arquivo .env ou no ambiente."
+    )
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500"
-    ],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -126,13 +143,7 @@ def verificar_admin(
         conexao.close()
 
 def conectar_banco():
-    return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="",
-        database="falai",
-        port=3306
-    )
+    return mysql.connector.connect(**MYSQL_CONFIG)
 
 @app.get("/")
 def inicio():

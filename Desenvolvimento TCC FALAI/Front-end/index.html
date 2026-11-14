@@ -3,7 +3,8 @@
  <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
-  <title> FALAI | Denúncias urbanas de Manaus urbanas de Manaus </title>
+  <title>FALAI | Denúncias urbanas de Manaus</title>
+  <meta content="http://127.0.0.1:8001" name="falai-api-url"/>
 
   <!-- Leaflet: biblioteca que cria o mapa interativo -->
   <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
@@ -49,7 +50,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
     <nav class="nav">
       
      <button class="active" data-page="inicio">
-      Indício
+      Início
      </button>
 
      <button data-page="mapa">
@@ -173,7 +174,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        </div>
       </div>
       <div class="notice">
-       Prot&oacute;tipo acad&ecirc;mico: os dados ficam salvos somente neste navegador.
+       Os registros exibidos aqui são demonstrativos; suas denúncias autenticadas ficam salvas na API.
       </div>
      </div>
     </div>
@@ -214,11 +215,17 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      Registrar ocorr&ecirc;ncia
     </h2>
     <p class="muted">
-     Preenche os dados para criar um protocolo demonstrativo.
+     Entre na sua conta para registrar e acompanhar uma denúncia.
     </p>
     <div class="columns">
      <form class="panel" id="reportform">
       <div class="formgrid">
+       <div class="field full">
+        <label for="report-title">
+         Título *
+        </label>
+        <input id="report-title" required="" placeholder="Resuma o problema"/>
+       </div>
        <div class="field">
         <label for="category">
          Categoria *
@@ -288,12 +295,13 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         </span>
        </div>
       </div>
-      <button class="primary">
+      <button class="primary" id="submit-report">
        Enviar ocorr&ecirc;ncia
       </button>
       <button type="reset">
        Limpar
       </button>
+      <p class="hint" id="reportmsg" role="status"></p>
       <p class="hint">
        N&atilde;o informe dados pessoais desnecess&aacute;rios.
       </p>
@@ -336,7 +344,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      Consultar protocolo
     </h2>
     <p class="muted">
-     Consulta registros salvos neste navegador.
+     Consulte o protocolo de uma denúncia da sua conta.
     </p>
     <div class="columns">
      <form class="panel" id="searchform">
@@ -344,13 +352,13 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        <label for="code">
         N&uacute;mero do protocolo
        </label>
-       <input id="code" placeholder="FAL-2026-00482" required=""/>
+       <input id="code" placeholder="FAL-20261114132948" required=""/>
       </div>
       <button class="primary">
        Consultar
       </button>
       <p class="hint">
-       Exemplos: FAL-2026-00482 at&eacute; FAL-2026-00487.
+       É necessário entrar na conta que registrou a denúncia.
       </p>
      </form>
      <div class="panel" id="result">
@@ -551,7 +559,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      Entrar / criar conta
     </h2>
     <p class="muted">
-     Tela demonstrativa de acesso.
+     Entre ou crie uma conta para registrar e acompanhar denúncias.
     </p>
     <div class="columns">
      <form class="panel" id="loginform">
@@ -577,10 +585,10 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        <input id="fullname" placeholder="Seu nome"/>
       </div>
       <button class="primary" id="loginbutton">
-       Entrar (demo)
+       Entrar
       </button>
       <p class="hint" id="loginmsg">
-       O acesso &eacute; apenas visual; n&atilde;o use senha real.
+       A autenticação é feita pela API do FALAI.
       </p>
       <button id="toggle" type="button">
        Quero criar uma conta
@@ -591,10 +599,10 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Sobre a seguran&ccedil;a
       </h3>
       <p class="muted">
-       A vers&atilde;o real precisa de API, armazenamento seguro de senhas e autoriza&ccedil;&atilde;o no servidor. Esta vers&atilde;o n&atilde;o autentica usu&aacute;rios.
+       Senhas são protegidas no servidor e as ações privadas exigem autenticação.
       </p>
       <div class="notice">
-       Os dados deste prot&oacute;tipo ficam no armazenamento local do navegador.
+       Dados demonstrativos e configurações de acessibilidade ficam no navegador; denúncias registradas são salvas na API.
       </div>
      </div>
     </div>
@@ -604,7 +612,6 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
    FALAI &middot; Prot&oacute;tipo acad&ecirc;mico de den&uacute;ncias urbanas de Manaus &middot; Dados demonstrativos
   </footer>
   <!-- Ferramentas de acessibilidade -->
-  \n
   <div class="a11y">
    <details>
     <summary>
@@ -691,6 +698,29 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
+   const API_BASE_URL = (
+     document.querySelector('meta[name="falai-api-url"]')?.content
+     || "http://127.0.0.1:8001"
+   ).replace(/\/+$/, "");
+   async function apiRequest(path, options = {}) {
+     const response = await fetch(`${API_BASE_URL}${path}`, options);
+     const contentType = response.headers.get("content-type") || "";
+     const result = contentType.includes("application/json")
+       ? await response.json()
+       : {};
+     if (!response.ok) {
+       const detail = result.detail;
+       const message = typeof detail === "string"
+         ? detail
+         : Array.isArray(detail) && detail[0]?.msg
+           ? detail[0].msg
+           : "Não foi possível concluir a solicitação.";
+       const error = new Error(message);
+       error.status = response.status;
+       throw error;
+     }
+     return result;
+   }
    const seed=[
 {protocol:"FAL-2026-00482",category:"Buraco na via",severity:"Crítica",status:"Em Atendimento",neighborhood:"Cidade Nova",address:"Av. Noel Nutels",description:"Buraco grande próximo à parada de ônibus.",date:"2026-10-12"},
 {protocol:"FAL-2026-00483",category:"Iluminação pública",severity:"Média",status:"Validado",neighborhood:"Compensa",address:"Rua da Prosperidade",description:"Poste com lâmpada apagada.",date:"2026-10-11"},
@@ -700,7 +730,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
 {protocol:"FAL-2026-00487",category:"Iluminação pública",severity:"Baixa",status:"Registrado",neighborhood:"Educandos",address:"Rua Inocêncio de Araújo",description:"Iluminação fraca em poste da via.",date:"2026-10-07"}];
 const $=s=>document.querySelector(s);let data;try{data=JSON.parse(localStorage.getItem("falai-data"))||seed.map(x=>({...x}))}catch(e){data=seed.map(x=>({...x}))}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function save(){try{localStorage.setItem("falai-data",JSON.stringify(data))}catch(e){}}
+function save(){try{localStorage.setItem("falai-data",JSON.stringify(data))}catch(e){console.error(e);toast("Não foi possível salvar os dados demonstrativos neste navegador.")}}
 function toast(s){$("#toast").textContent=s;$("#toast").classList.add("show");setTimeout(()=>$("#toast").classList.remove("show"),3000)}
 function badge(s){return `<span class="tag ${s==="Crítica"?"red":s==="Média"?"orange":s==="Resolvido"?"green":""}">${esc(s)}</span>`}
 function item(r,admin=false){return `<article class="report"><div><h3>${esc(r.category)} ${badge(r.severity)}</h3><p><b>${esc(r.protocol)}</b> · ${esc(r.neighborhood)}</p><p>${esc(r.description)}</p><p>${esc(r.address)} · ${esc(r.date)}</p>${badge(r.status)}</div>${admin?`<div style="min-width:150px"><label for="s-${r.protocol}">Status</label><select id="s-${r.protocol}" data-status="${r.protocol}">${["Registrado","Validado","Em Atendimento","Resolvido"].map(s=>`<option ${s===r.status?"selected":""}>${s}</option>`).join("")}</select></div>`:""}</article>`}
@@ -720,8 +750,8 @@ async function carregarPainelAdmin() {
     lista.innerHTML = "<p>Carregando denúncias...</p>";
 
     try {
-        const resposta = await fetch(
-            "http://127.0.0.1:8001/admin/denuncias",
+        denunciasAdmin = await apiRequest(
+            "/admin/denuncias",
             {
                 method: "GET",
                 headers: {
@@ -729,18 +759,6 @@ async function carregarPainelAdmin() {
                 }
             }
         );
-
-        if (!resposta.ok) {
-            if (resposta.status === 401 || resposta.status === 403) {
-                lista.innerHTML =
-                    "<p>Acesso não autorizado. Entre novamente como administrador.</p>";
-                return;
-            }
-
-            throw new Error("Erro ao buscar denúncias.");
-        }
-
-        denunciasAdmin = await resposta.json();
 
         // Atualiza os indicadores
         const total = denunciasAdmin.length;
@@ -763,8 +781,9 @@ async function carregarPainelAdmin() {
 
     } catch (erro) {
         console.error(erro);
-        lista.innerHTML =
-            "<p>Não foi possível carregar as denúncias.</p>";
+        lista.innerHTML = erro.status === 401 || erro.status === 403
+            ? "<p>Acesso não autorizado. Entre novamente como administrador.</p>"
+            : "<p>Não foi possível carregar as denúncias.</p>";
     }
 }
 
@@ -843,8 +862,8 @@ async function atualizarStatus(id) {
     const token = localStorage.getItem("falai-token");
 
     try {
-        const resposta = await fetch(
-            `http://127.0.0.1:8001/admin/denuncias/${encodeURIComponent(denuncia.protocolo)}/status`,
+        await apiRequest(
+            `/admin/denuncias/${encodeURIComponent(denuncia.protocolo)}/status`,
             {
                 method: "PATCH",
                 headers: {
@@ -856,12 +875,6 @@ async function atualizarStatus(id) {
                 })
             }
         );
-
-        const resultado = await resposta.json();
-
-        if (!resposta.ok) {
-            throw new Error(resultado.detail || "Erro ao atualizar status.");
-        }
 
         alert("Status atualizado com sucesso!");
 
@@ -886,28 +899,18 @@ async function carregarPerfil() {
 
     try {
 
-        const [resUsuario, resDenuncias] = await Promise.all([
-
-            fetch("http://127.0.0.1:8001/me", {
+        const [usuario, denuncias] = await Promise.all([
+            apiRequest("/me", {
                 headers: {
                     "Authorization": `Bearer ${token}`
                 }
             }),
-
-            fetch("http://127.0.0.1:8001/minhas-denuncias", {
+            apiRequest("/minhas-denuncias", {
                 headers: {
                     "Authorization": `Bearer ${token}`
                 }
             })
-
         ]);
-
-        if (!resUsuario.ok || !resDenuncias.ok) {
-            throw new Error("Não foi possível carregar seu perfil. Entre novamente.");
-        }
-
-        const usuario = await resUsuario.json();
-        const denuncias = await resDenuncias.json();
 
         // Mostra os dados do cidadão
         $("#perfil-nome").textContent = usuario.nome;
@@ -1052,12 +1055,91 @@ if (id === "perfil") {
 
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
-$("#reportform").onsubmit=e=>{e.preventDefault();let num=Math.max(487,...data.map(r=>Number(r.protocol.slice(-5))||0))+1;let r={protocol:"FAL-2026-"+String(num).padStart(5,"0"),category:$("#category").value,severity:$("#severity").value,status:"Registrado",neighborhood:$("#neighborhood").value.trim(),address:$("#address").value.trim()||"Endereço não informado",description:$("#description").value.trim(),date:new Date().toISOString().slice(0,10)};data.unshift(r);save();render();e.target.reset();$("#code").value=r.protocol;$("#result").innerHTML=details(r);go("protocolo");toast("Ocorrência registrada: "+r.protocol)};
-function details(r){return `<h3>${esc(r.protocol)}</h3>${badge(r.status)}<p><b>Categoria:</b> ${esc(r.category)}</p><p><b>Gravidade:</b> ${esc(r.severity)}</p><p><b>Local:</b> ${esc(r.neighborhood)} — ${esc(r.address)}</p><p><b>Data:</b> ${esc(r.date)}</p><p>${esc(r.description)}</p><div class="timeline"><div><strong>Registrado</strong>${esc(r.date)}</div><div><strong>Status atual</strong>${esc(r.status)}</div></div>`}
-$("#searchform").onsubmit=e=>{e.preventDefault();let r=data.find(x=>x.protocol.toLowerCase()===$("#code").value.trim().toLowerCase());$("#result").innerHTML=r?details(r):'<div class="empty">Protocolo não encontrado neste navegador.</div>'};
+$("#reportform").onsubmit = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem("falai-token");
+    if (!token) {
+        $("#loginmsg").textContent = "Entre na sua conta antes de registrar uma denúncia.";
+        go("entrar");
+        return;
+    }
+
+    const bairro = $("#neighborhood").value.trim();
+    const endereco = $("#address").value.trim();
+    const descricao = [
+        $("#description").value.trim(),
+        `Bairro: ${bairro}`,
+        endereco ? `Endereço/referência: ${endereco}` : ""
+    ].filter(Boolean).join("\n\n");
+    const botao = $("#submit-report");
+    botao.disabled = true;
+    $("#reportmsg").textContent = "Enviando denúncia...";
+
+    try {
+        const resultado = await apiRequest("/denuncias", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                titulo: $("#report-title").value.trim(),
+                descricao,
+                categoria: $("#category").value,
+                gravidade: $("#severity").value
+            })
+        });
+
+        const denuncia = {
+            protocolo: resultado.protocolo,
+            titulo: $("#report-title").value.trim(),
+            descricao,
+            categoria: $("#category").value,
+            gravidade: $("#severity").value,
+            status: "Registrado",
+            data_criacao: new Date().toISOString()
+        };
+        $("#reportform").reset();
+        $("#code").value = denuncia.protocolo;
+        $("#result").innerHTML = details(denuncia);
+        $("#reportmsg").textContent = "Denúncia registrada com sucesso.";
+        go("protocolo");
+        toast(`Denúncia registrada: ${denuncia.protocolo}`);
+    } catch (erro) {
+        console.error(erro);
+        $("#reportmsg").textContent = erro.message || "Não foi possível registrar a denúncia.";
+    } finally {
+        botao.disabled = false;
+    }
+};
+function details(r){const dataCriacao=r.data_criacao?new Date(r.data_criacao).toLocaleString("pt-BR"):"Não informada";return `<h3>${esc(r.protocolo)}</h3>${badge(r.status)}<p><b>Título:</b> ${esc(r.titulo)}</p><p><b>Categoria:</b> ${esc(r.categoria)}</p><p><b>Gravidade:</b> ${esc(r.gravidade)}</p><p><b>Data:</b> ${esc(dataCriacao)}</p><p>${esc(r.descricao)}</p><div class="timeline"><div><strong>Registrado</strong>${esc(dataCriacao)}</div><div><strong>Status atual</strong>${esc(r.status)}</div></div>`}
+$("#searchform").onsubmit = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem("falai-token");
+    if (!token) {
+        $("#result").innerHTML = '<div class="empty">Entre na sua conta para consultar seus protocolos.</div>';
+        return;
+    }
+
+    try {
+        const denuncias = await apiRequest("/minhas-denuncias", {
+            headers: { "Authorization": `Bearer ${token}` }
+        });
+        const protocolo = $("#code").value.trim().toLowerCase();
+        const denuncia = denuncias.find(
+            item => item.protocolo.toLowerCase() === protocolo
+        );
+        $("#result").innerHTML = denuncia
+            ? details(denuncia)
+            : '<div class="empty">Protocolo não encontrado nas suas denúncias.</div>';
+    } catch (erro) {
+        console.error(erro);
+        $("#result").innerHTML = `<div class="empty">${esc(erro.message)}</div>`;
+    }
+};
 $("#dashboard").onchange=e=>{let code=e.target.dataset.status;if(!code)return;let r=data.find(x=>x.protocol===code);if(r){r.status=e.target.value;save();render();toast("Status atualizado.")}};$("#filter").oninput=render;$("#statusfilter").onchange=render;
 $("#export").onclick=()=>{let rows=[["Protocolo","Categoria","Gravidade","Status","Bairro","Endereço","Descrição","Data"],...data.map(r=>[r.protocol,r.category,r.severity,r.status,r.neighborhood,r.address,r.description,r.date])];let csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="falai-ocorrencias.csv";a.click();URL.revokeObjectURL(a.href)};
-let register=false;$("#toggle").onclick=()=>{register=!register;$("#namefield").hidden=!register;$("#fullname").required=register;$("#logintitle").textContent=register?"Criar conta (demo)":"Entrar";$("#loginbutton").textContent=register?"Criar conta (demo)":"Entrar (demo)";$("#toggle").textContent=register?"Já tenho conta":"Quero criar uma conta"};
+let register=false;$("#toggle").onclick=()=>{register=!register;$("#namefield").hidden=!register;$("#fullname").required=register;$("#logintitle").textContent=register?"Criar conta":"Entrar";$("#loginbutton").textContent=register?"Criar conta":"Entrar";$("#toggle").textContent=register?"Já tenho conta":"Quero criar uma conta"};
 
 $("#loginform").onsubmit = async (e) => {
   e.preventDefault();
@@ -1071,23 +1153,13 @@ $("#loginform").onsubmit = async (e) => {
     };
 
     try {
-      const resposta = await fetch("http://127.0.0.1:8001/usuarios", {
+      await apiRequest("/usuarios", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         body: JSON.stringify(usuario)
       });
-
-      const resultado = await resposta.json();
-
-      if (!resposta.ok) {
-        $("#loginmsg").textContent =
-          typeof resultado.detail === "string"
-            ? resultado.detail
-            : "Confira os dados informados.";
-        return;
-      }
 
       $("#loginmsg").textContent =
         "Conta criada com sucesso! Agora você pode entrar.";
@@ -1103,9 +1175,8 @@ $("#loginform").onsubmit = async (e) => {
       $("#toggle").textContent = "Quero criar uma conta";
 
     } catch (erro) {
-      $("#loginmsg").textContent =
-        "Não foi possível conectar à API do FALAI.";
-      console.error(erro);
+      $("#loginmsg").textContent = erro.message
+        || "Não foi possível conectar à API do FALAI.";
     }
   } else {
     // Dados enviados para a API
@@ -1115,21 +1186,13 @@ $("#loginform").onsubmit = async (e) => {
     };
 
     try {
-      const resposta = await fetch("http://127.0.0.1:8001/login", {
+      const resultado = await apiRequest("/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         body: JSON.stringify(usuario)
       });
-
-      const resultado = await resposta.json();
-
-      if (!resposta.ok) {
-        $("#loginmsg").textContent =
-          resultado.detail || "E-mail ou senha incorretos.";
-        return;
-      }
 
       // Guarda o token e os dados do usuário
       localStorage.setItem("falai-token", resultado.access_token);
@@ -1153,8 +1216,8 @@ if (resultado.usuario.tipo === "admin") {
 
 
     } catch (erro) {
-      $("#loginmsg").textContent =
-        "Não foi possível conectar à API do FALAI.";
+      $("#loginmsg").textContent = erro.message
+        || "Não foi possível conectar à API do FALAI.";
       console.error(erro);
     }
   }
@@ -1193,6 +1256,7 @@ L.marker(coordenadasManaus)
 // Inicialização do protótipo
 // --------------------------------------------------
 
+atualizarMenuConta();
 render();
   </script>
  </body>
