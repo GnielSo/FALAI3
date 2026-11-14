@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 import mysql.connector
+import secrets
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 from mysql.connector import IntegrityError
@@ -9,6 +10,7 @@ import os
 import jwt
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
+from typing import Literal
 
 
 app = FastAPI()
@@ -53,9 +55,9 @@ app.add_middleware(
 
 
 class UsuarioCadastro(BaseModel):
-    nome: str
+    nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
-    senha: str = Field(min_length=8)
+    senha: str = Field(min_length=8, max_length=128)
 
 senha_hash = PasswordHash.recommended()
 security = HTTPBearer()
@@ -65,15 +67,17 @@ class UsuarioLogin(BaseModel):
     senha: str
 
 class DenunciaCadastro(BaseModel):
-    titulo: str
-    descricao: str
-    categoria: str
-    gravidade: str = "Média"
-    latitude: float | None = None
-    longitude: float | None = None
+    titulo: str = Field(min_length=3, max_length=150)
+    descricao: str = Field(min_length=10, max_length=700)
+    categoria: str = Field(min_length=2, max_length=80)
+    gravidade: Literal["Baixa", "Média", "Crítica"] = "Média"
+    bairro: str = Field(min_length=2, max_length=120)
+    endereco: str | None = Field(default=None, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 class AtualizarStatus(BaseModel):
-    status: str    
+    status: Literal["Registrado", "Validado", "Em Atendimento", "Resolvido"]
 
 def criar_token(usuario_id, tipo):
     expiracao = datetime.now(timezone.utc) + timedelta(
@@ -144,6 +148,10 @@ def verificar_admin(
 
 def conectar_banco():
     return mysql.connector.connect(**MYSQL_CONFIG)
+
+def gerar_protocolo():
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    return f"FAL-{timestamp}-{secrets.token_hex(4).upper()}"
 
 @app.get("/")
 def inicio():
@@ -289,31 +297,89 @@ def cadastrar_denuncia(
                 descricao,
                 categoria,
                 gravidade,
+                bairro,
+                endereco,
                 latitude,
                 longitude,
                 usuario_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
 
-        protocolo = f"FAL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
-
-        cursor.execute(sql, (
-            protocolo,
-            denuncia.titulo,
-            denuncia.descricao,
-            denuncia.categoria,
-            denuncia.gravidade,
-            denuncia.latitude,
-            denuncia.longitude,
-            usuario_id
-        ))
-
-        conexao.commit()
+        for _ in range(3):
+            protocolo = gerar_protocolo()
+            try:
+                cursor.execute(sql, (
+                    protocolo,
+                    denuncia.titulo,
+                    denuncia.descricao,
+                    denuncia.categoria,
+                    denuncia.gravidade,
+                    denuncia.bairro,
+                    denuncia.endereco,
+                    denuncia.latitude,
+                    denuncia.longitude,
+                    usuario_id
+                ))
+                conexao.commit()
+                break
+            except IntegrityError as erro:
+                conexao.rollback()
+                if erro.errno != 1062:
+                    raise
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail="Não foi possível gerar um protocolo único. Tente novamente."
+            )
 
         return {
             "mensagem": "Denúncia registrada com sucesso!",
             "protocolo": protocolo
+        }
+
+    finally:
+        cursor.close()
+        conexao.close()
+
+@app.get("/public/denuncias")
+def listar_denuncias_publicas():
+    conexao = conectar_banco()
+    cursor = conexao.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(status <> 'Resolvido'), 0) AS em_andamento,
+                COALESCE(SUM(status = 'Resolvido'), 0) AS resolvidas
+            FROM denuncias
+            """
+        )
+        estatisticas = cursor.fetchone()
+
+        cursor.execute(
+            """
+            SELECT
+                categoria,
+                gravidade,
+                status,
+                bairro,
+                ROUND(latitude, 3) AS latitude,
+                ROUND(longitude, 3) AS longitude,
+                data_criacao
+            FROM denuncias
+            ORDER BY data_criacao DESC
+            LIMIT 100
+            """
+        )
+
+        return {
+            "total": estatisticas["total"],
+            "em_andamento": estatisticas["em_andamento"],
+            "resolvidas": estatisticas["resolvidas"],
+            "denuncias": cursor.fetchall()
         }
 
     finally:
@@ -418,6 +484,8 @@ def listar_minhas_denuncias(
                 descricao,
                 categoria,
                 gravidade,
+                bairro,
+                endereco,
                 status,
                 latitude,
                 longitude,

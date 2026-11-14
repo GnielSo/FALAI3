@@ -115,7 +115,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Ocorrências registradas
       </span>
       <strong id="total">
-       6
+      0
       </strong>
      </div>
      <div class="stat">
@@ -123,7 +123,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Em andamento
       </span>
       <strong id="open">
-       5
+      0
       </strong>
      </div>
      <div class="stat">
@@ -131,7 +131,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Resolvidas
       </span>
       <strong id="done">
-       1
+      0
       </strong>
      </div>
     </div>
@@ -174,7 +174,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        </div>
       </div>
       <div class="notice">
-       Os registros exibidos aqui são demonstrativos; suas denúncias autenticadas ficam salvas na API.
+       Os totais e registros recentes são carregados do banco de dados.
       </div>
      </div>
     </div>
@@ -186,7 +186,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Mapa de ocorrências
       </h2>
       <p class="muted">
-       Visualização esquemática de ocorrências em Manaus.
+       Denúncias com localização informada aparecem no mapa.
       </p>
      </div>
      <button class="primary" data-go="registrar">
@@ -204,9 +204,9 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
       <div class="list" id="maplist">
       </div>
       <p class="hint">
-       Mapa interativo com base no OpenStreetMap.
-                    Os marcadores de ocorr&ecirc;ncias ser&atilde;o conectados aos dados do FALAI posteriormente.
+       Clique em um marcador para ver categoria e status. Dados pessoais não são exibidos.
       </p>
+      <p class="hint" id="map-hint" role="status"></p>
      </div>
     </div>
    </section>
@@ -224,7 +224,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         <label for="report-title">
          Título *
         </label>
-        <input id="report-title" required="" placeholder="Resuma o problema"/>
+        <input id="report-title" maxlength="150" required="" placeholder="Resuma o problema"/>
        </div>
        <div class="field">
         <label for="category">
@@ -277,22 +277,19 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         <label for="neighborhood">
          Bairro *
         </label>
-        <input id="neighborhood" placeholder="Ex.: Cidade Nova" required=""/>
+        <input id="neighborhood" maxlength="120" placeholder="Ex.: Cidade Nova" required=""/>
        </div>
        <div class="field">
         <label for="address">
          Endere&ccedil;o/refer&ecirc;ncia
         </label>
-        <input id="address" placeholder="Rua, avenida ou ponto de refer&ecirc;ncia"/>
+        <input id="address" maxlength="255" placeholder="Rua, avenida ou ponto de refer&ecirc;ncia"/>
        </div>
        <div class="field full">
-        <label for="photo">
-         Foto (opcional)
-        </label>
-        <input accept="image/*" id="photo" type="file"/>
-        <span class="hint">
-         A imagem n&atilde;o &eacute; enviada para servidor.
-        </span>
+        <button id="pick-location" type="button">Selecionar localização no mapa</button>
+        <span class="hint" id="location-selection">Localização geográfica opcional.</span>
+        <input id="latitude" type="hidden"/>
+        <input id="longitude" type="hidden"/>
        </div>
       </div>
       <button class="primary" id="submit-report">
@@ -352,7 +349,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        <label for="code">
         N&uacute;mero do protocolo
        </label>
-       <input id="code" placeholder="FAL-20261114132948" required=""/>
+       <input id="code" placeholder="FAL-20261114132948-A1B2C3D4" required=""/>
       </div>
       <button class="primary">
        Consultar
@@ -375,7 +372,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Painel de ocorr&ecirc;ncias
       </h2>
       <p class="muted">
-       Atualize o status para demonstrar o fluxo.
+       Consulte os registros carregados da API.
       </p>
      </div>
      <button id="export">
@@ -388,15 +385,15 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Total
       </span>
       <strong id="dtotal">
-       6
+      0
       </strong>
      </div>
      <div class="stat">
       <span>
-       Pendentes
+       Em andamento
       </span>
       <strong id="dopen">
-       5
+      0
       </strong>
      </div>
      <div class="stat">
@@ -404,7 +401,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Resolvidas
       </span>
       <strong id="ddone">
-       1
+      0
       </strong>
      </div>
     </div>
@@ -433,7 +430,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      <div class="list" id="dashboard">
      </div>
      <p class="hint">
-      N&atilde;o existe backend nem autentica&ccedil;&atilde;o real nesta vers&atilde;o.
+      Os dados e filtros desta página usam os registros públicos carregados da API.
      </p>
     </div>
    </section>
@@ -721,20 +718,16 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      }
      return result;
    }
-   const seed=[
-{protocol:"FAL-2026-00482",category:"Buraco na via",severity:"Crítica",status:"Em Atendimento",neighborhood:"Cidade Nova",address:"Av. Noel Nutels",description:"Buraco grande próximo à parada de ônibus.",date:"2026-10-12"},
-{protocol:"FAL-2026-00483",category:"Iluminação pública",severity:"Média",status:"Validado",neighborhood:"Compensa",address:"Rua da Prosperidade",description:"Poste com lâmpada apagada.",date:"2026-10-11"},
-{protocol:"FAL-2026-00484",category:"Saneamento",severity:"Crítica",status:"Registrado",neighborhood:"Alvorada",address:"Próximo à praça",description:"Água acumulada e possível problema de drenagem.",date:"2026-10-10"},
-{protocol:"FAL-2026-00485",category:"Limpeza urbana",severity:"Baixa",status:"Resolvido",neighborhood:"Centro",address:"Rua dos Andradas",description:"Acúmulo de resíduos em calçada.",date:"2026-10-09"},
-{protocol:"FAL-2026-00486",category:"Buraco na via",severity:"Média",status:"Em Atendimento",neighborhood:"Japiim",address:"Av. Rodrigo Otávio",description:"Desnível na pista próximo ao cruzamento.",date:"2026-10-08"},
-{protocol:"FAL-2026-00487",category:"Iluminação pública",severity:"Baixa",status:"Registrado",neighborhood:"Educandos",address:"Rua Inocêncio de Araújo",description:"Iluminação fraca em poste da via.",date:"2026-10-07"}];
-const $=s=>document.querySelector(s);let data;try{data=JSON.parse(localStorage.getItem("falai-data"))||seed.map(x=>({...x}))}catch(e){data=seed.map(x=>({...x}))}
+   const $=s=>document.querySelector(s);
+let data=[];
+let estatisticas={total:0,em_andamento:0,resolvidas:0};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function save(){try{localStorage.setItem("falai-data",JSON.stringify(data))}catch(e){console.error(e);toast("Não foi possível salvar os dados demonstrativos neste navegador.")}}
 function toast(s){$("#toast").textContent=s;$("#toast").classList.add("show");setTimeout(()=>$("#toast").classList.remove("show"),3000)}
 function badge(s){return `<span class="tag ${s==="Crítica"?"red":s==="Média"?"orange":s==="Resolvido"?"green":""}">${esc(s)}</span>`}
-function item(r,admin=false){return `<article class="report"><div><h3>${esc(r.category)} ${badge(r.severity)}</h3><p><b>${esc(r.protocol)}</b> · ${esc(r.neighborhood)}</p><p>${esc(r.description)}</p><p>${esc(r.address)} · ${esc(r.date)}</p>${badge(r.status)}</div>${admin?`<div style="min-width:150px"><label for="s-${r.protocol}">Status</label><select id="s-${r.protocol}" data-status="${r.protocol}">${["Registrado","Validado","Em Atendimento","Resolvido"].map(s=>`<option ${s===r.status?"selected":""}>${s}</option>`).join("")}</select></div>`:""}</article>`}
-function render(){let done=data.filter(r=>r.status==="Resolvido").length,open=data.length-done;["#total","#dtotal"].forEach(s=>$(s).textContent=data.length);["#open","#dopen"].forEach(s=>$(s).textContent=open);["#done","#ddone"].forEach(s=>$(s).textContent=done);$("#recent").innerHTML=data.slice(0,4).map(r=>item(r)).join("");$("#maplist").innerHTML=data.slice(0,5).map(r=>`<div><b>${esc(r.neighborhood)}</b><div class="hint">${esc(r.category)} · ${esc(r.status)}</div></div>`).join("");let q=($("#filter")?.value||"").toLowerCase(),st=$("#statusfilter")?.value||"";$("#dashboard").innerHTML=data.filter(r=>(!q||Object.values(r).join(" ").toLowerCase().includes(q))&&(!st||r.status===st)).map(r=>item(r,true)).join("")||'<div class="empty">Nenhuma ocorrência encontrada.</div>'}
+function item(r){const dataRegistro=r.data_criacao?new Date(r.data_criacao).toLocaleDateString("pt-BR"):"";return `<article class="report"><div><h3>${esc(r.categoria)} ${badge(r.gravidade)}</h3><p>${esc(r.bairro)} · ${esc(dataRegistro)}</p>${badge(r.status)}</div></article>`}
+function render(){const pendentes=estatisticas.em_andamento||0;["#total","#dtotal"].forEach(s=>$(s).textContent=estatisticas.total||0);["#open","#dopen"].forEach(s=>$(s).textContent=pendentes);["#done","#ddone"].forEach(s=>$(s).textContent=estatisticas.resolvidas||0);$("#recent").innerHTML=data.slice(0,4).map(item).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';$("#maplist").innerHTML=data.slice(0,5).map(r=>`<div><b>${esc(r.bairro)}</b><div class="hint">${esc(r.categoria)} · ${esc(r.status)}</div></div>`).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';const q=($("#filter")?.value||"").toLowerCase();const status=$("#statusfilter")?.value||"";const filtradas=data.filter(r=>(!q||Object.values(r).join(" ").toLowerCase().includes(q))&&(!status||r.status===status));$("#dashboard").innerHTML=filtradas.map(item).join("")||'<div class="empty">Nenhuma ocorrência encontrada.</div>'}
+
+async function carregarDenunciasPublicas(){try{const resposta=await apiRequest("/public/denuncias");data=resposta.denuncias;estatisticas=resposta;render();atualizarMarcadores(data)}catch(erro){console.error(erro);$("#recent").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';$("#maplist").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';toast(erro.message||"Falha ao carregar os dados do FALAI.")}}
 
 let denunciasAdmin = [];
 
@@ -819,6 +812,10 @@ function renderizarDenunciasAdmin() {
             </p>
 
             <p class="hint">
+                Local: ${esc(d.bairro)}${d.endereco ? ` · ${esc(d.endereco)}` : ""}
+            </p>
+
+            <p class="hint">
                 Cidadão: ${esc(d.nome_usuario || "Não identificado")}
             </p>
 
@@ -880,6 +877,7 @@ async function atualizarStatus(id) {
 
         // Recarrega as denúncias e os indicadores
         await carregarPainelAdmin();
+        await carregarDenunciasPublicas();
 
     } catch (erro) {
         console.error(erro);
@@ -943,6 +941,10 @@ async function carregarPerfil() {
                     <p><strong>Categoria:</strong> ${esc(d.categoria)}</p>
 
                     <p><strong>Gravidade:</strong> ${esc(d.gravidade)}</p>
+
+                    <p><strong>Bairro:</strong> ${esc(d.bairro)}</p>
+
+                    <p><strong>Endereço:</strong> ${esc(d.endereco || "Não informado")}</p>
 
                     <p><strong>Data:</strong> ${
                         d.data_criacao
@@ -1053,6 +1055,10 @@ if (id === "perfil") {
     carregarPerfil();
 }
 
+if (id === "inicio") {
+    carregarDenunciasPublicas();
+}
+
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
 $("#reportform").onsubmit = async (e) => {
@@ -1066,11 +1072,9 @@ $("#reportform").onsubmit = async (e) => {
 
     const bairro = $("#neighborhood").value.trim();
     const endereco = $("#address").value.trim();
-    const descricao = [
-        $("#description").value.trim(),
-        `Bairro: ${bairro}`,
-        endereco ? `Endereço/referência: ${endereco}` : ""
-    ].filter(Boolean).join("\n\n");
+    const descricao = $("#description").value.trim();
+    const latitude = $("#latitude").value;
+    const longitude = $("#longitude").value;
     const botao = $("#submit-report");
     botao.disabled = true;
     $("#reportmsg").textContent = "Enviando denúncia...";
@@ -1086,7 +1090,11 @@ $("#reportform").onsubmit = async (e) => {
                 titulo: $("#report-title").value.trim(),
                 descricao,
                 categoria: $("#category").value,
-                gravidade: $("#severity").value
+                gravidade: $("#severity").value,
+                bairro,
+                endereco: endereco || null,
+                latitude: latitude ? Number(latitude) : null,
+                longitude: longitude ? Number(longitude) : null
             })
         });
 
@@ -1096,10 +1104,14 @@ $("#reportform").onsubmit = async (e) => {
             descricao,
             categoria: $("#category").value,
             gravidade: $("#severity").value,
+            bairro,
+            endereco,
             status: "Registrado",
             data_criacao: new Date().toISOString()
         };
         $("#reportform").reset();
+        $("#location-selection").textContent = "Localização geográfica opcional.";
+        await carregarDenunciasPublicas();
         $("#code").value = denuncia.protocolo;
         $("#result").innerHTML = details(denuncia);
         $("#reportmsg").textContent = "Denúncia registrada com sucesso.";
@@ -1112,7 +1124,7 @@ $("#reportform").onsubmit = async (e) => {
         botao.disabled = false;
     }
 };
-function details(r){const dataCriacao=r.data_criacao?new Date(r.data_criacao).toLocaleString("pt-BR"):"Não informada";return `<h3>${esc(r.protocolo)}</h3>${badge(r.status)}<p><b>Título:</b> ${esc(r.titulo)}</p><p><b>Categoria:</b> ${esc(r.categoria)}</p><p><b>Gravidade:</b> ${esc(r.gravidade)}</p><p><b>Data:</b> ${esc(dataCriacao)}</p><p>${esc(r.descricao)}</p><div class="timeline"><div><strong>Registrado</strong>${esc(dataCriacao)}</div><div><strong>Status atual</strong>${esc(r.status)}</div></div>`}
+function details(r){const dataCriacao=r.data_criacao?new Date(r.data_criacao).toLocaleString("pt-BR"):"Não informada";return `<h3>${esc(r.protocolo)}</h3>${badge(r.status)}<p><b>Título:</b> ${esc(r.titulo)}</p><p><b>Categoria:</b> ${esc(r.categoria)}</p><p><b>Gravidade:</b> ${esc(r.gravidade)}</p><p><b>Bairro:</b> ${esc(r.bairro)}</p><p><b>Endereço:</b> ${esc(r.endereco||"Não informado")}</p><p><b>Data:</b> ${esc(dataCriacao)}</p><p>${esc(r.descricao)}</p><div class="timeline"><div><strong>Registrado</strong>${esc(dataCriacao)}</div><div><strong>Status atual</strong>${esc(r.status)}</div></div>`}
 $("#searchform").onsubmit = async (e) => {
     e.preventDefault();
     const token = localStorage.getItem("falai-token");
@@ -1137,8 +1149,8 @@ $("#searchform").onsubmit = async (e) => {
         $("#result").innerHTML = `<div class="empty">${esc(erro.message)}</div>`;
     }
 };
-$("#dashboard").onchange=e=>{let code=e.target.dataset.status;if(!code)return;let r=data.find(x=>x.protocol===code);if(r){r.status=e.target.value;save();render();toast("Status atualizado.")}};$("#filter").oninput=render;$("#statusfilter").onchange=render;
-$("#export").onclick=()=>{let rows=[["Protocolo","Categoria","Gravidade","Status","Bairro","Endereço","Descrição","Data"],...data.map(r=>[r.protocol,r.category,r.severity,r.status,r.neighborhood,r.address,r.description,r.date])];let csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="falai-ocorrencias.csv";a.click();URL.revokeObjectURL(a.href)};
+$("#filter").oninput=render;$("#statusfilter").onchange=render;
+$("#export").onclick=()=>{const rows=[["Categoria","Gravidade","Status","Bairro","Latitude","Longitude","Data"],...data.map(r=>[r.categoria,r.gravidade,r.status,r.bairro,r.latitude,r.longitude,r.data_criacao])];const csv=rows.map(row=>row.map(value=>{const cell=String(value??"");const trimmed=cell.trimStart();const safe=["=","+","-","@"].some(prefix=>trimmed.startsWith(prefix))?`'${cell}`:cell;return '"'+safe.replace(/"/g,'""')+'"'}).join(";")).join(String.fromCharCode(13,10));const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF)+csv],{type:"text/csv;charset=utf-8"}));link.download="falai-ocorrencias.csv";link.click();URL.revokeObjectURL(link.href)};
 let register=false;$("#toggle").onclick=()=>{register=!register;$("#namefield").hidden=!register;$("#fullname").required=register;$("#logintitle").textContent=register?"Criar conta":"Entrar";$("#loginbutton").textContent=register?"Criar conta":"Entrar";$("#toggle").textContent=register?"Já tenho conta":"Quero criar uma conta"};
 
 $("#loginform").onsubmit = async (e) => {
@@ -1240,6 +1252,9 @@ const coordenadasManaus = [-3.1190, -60.0217];
 
 // Cria o mapa dentro da div com id "falai-map"
 const mapaFalai = L.map("falai-map").setView(coordenadasManaus, 12);
+const camadaMarcadores = L.layerGroup().addTo(mapaFalai);
+let marcadorSelecao = null;
+let aguardandoSelecao = false;
 
 // Carrega as imagens (tiles) do mapa do OpenStreetMap
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -1247,10 +1262,51 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19
 }).addTo(mapaFalai);
 
-// Marcador demonstrativo no centro de Manaus
-L.marker(coordenadasManaus)
-    .addTo(mapaFalai)
-    .bindPopup("<strong>Manaus - AM</strong><br>Mapa do FALAI");
+function atualizarMarcadores(denuncias) {
+    camadaMarcadores.clearLayers();
+    denuncias.forEach(denuncia => {
+        if (denuncia.latitude == null || denuncia.longitude == null) return;
+
+        L.marker([Number(denuncia.latitude), Number(denuncia.longitude)])
+            .addTo(camadaMarcadores)
+            .bindPopup(
+                `<strong>${esc(denuncia.categoria)}</strong><br>` +
+                `${esc(denuncia.bairro)}<br>${esc(denuncia.status)}`
+            );
+    });
+}
+
+$("#pick-location").onclick = () => {
+    aguardandoSelecao = true;
+    $("#map-hint").textContent = "Clique no mapa para escolher a localização da denúncia.";
+    go("mapa");
+};
+
+mapaFalai.on("click", evento => {
+    if (!aguardandoSelecao) return;
+
+    const latitude = evento.latlng.lat;
+    const longitude = evento.latlng.lng;
+    $("#latitude").value = latitude.toFixed(7);
+    $("#longitude").value = longitude.toFixed(7);
+    $("#location-selection").textContent =
+        `Local selecionado: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+    $("#map-hint").textContent = "Localização adicionada à denúncia.";
+    aguardandoSelecao = false;
+
+    if (marcadorSelecao) mapaFalai.removeLayer(marcadorSelecao);
+    marcadorSelecao = L.marker([latitude, longitude])
+        .addTo(mapaFalai)
+        .bindPopup("Localização selecionada")
+        .openPopup();
+    go("registrar");
+});
+
+$("#reportform").addEventListener("reset", () => {
+    if (marcadorSelecao) mapaFalai.removeLayer(marcadorSelecao);
+    marcadorSelecao = null;
+    $("#location-selection").textContent = "Localização geográfica opcional.";
+});
 
 // --------------------------------------------------
 // Inicialização do protótipo
@@ -1258,6 +1314,7 @@ L.marker(coordenadasManaus)
 
 atualizarMenuConta();
 render();
+carregarDenunciasPublicas();
   </script>
  </body>
 </html>

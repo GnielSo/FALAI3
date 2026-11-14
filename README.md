@@ -1,33 +1,61 @@
 # FALAI
 
-Plataforma web de denúncias urbanas.
+Plataforma web de denúncias urbanas com cadastro, acompanhamento, painel administrativo e mapa.
 
-## Executar localmente
+## Requisitos
 
-1. Crie o banco MySQL `falai` e as tabelas `usuarios` e `denuncias` usadas pelo backend.
-2. No PowerShell, configure o backend:
+- Python 3.10 ou superior
+- MySQL do WampServer em execução
+- VS Code Live Server (ou servidor estático na porta `5500`)
 
-   ```powershell
-   cd "Desenvolvimento TCC FALAI\Back-end"
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   Copy-Item .env.example .env
+## Preparar o banco
+
+1. Inicie o MySQL pelo painel do WampServer.
+2. No phpMyAdmin, importe `Desenvolvimento TCC FALAI\Back-end\schema.sql`. O script cria as tabelas e insere seis denúncias públicas de demonstração. Ele é destinado a uma instalação nova; faça backup antes de aplicar em um banco que já tenha tabelas/dados.
+3. Crie um usuário de aplicação com uma senha forte e permissões limitadas no banco `falai`:
+
+   ```sql
+   CREATE USER 'falai_app'@'localhost' IDENTIFIED BY 'defina-uma-senha-forte';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON falai.* TO 'falai_app'@'localhost';
+   FLUSH PRIVILEGES;
    ```
 
-3. Edite o arquivo `.env` criado no diretório `Back-end` com o usuário/senha do MySQL e gere um segredo JWT forte:
+## Preparar e executar a API
 
-   ```powershell
-   py -c "import secrets; print(secrets.token_urlsafe(48))"
-   ```
+No PowerShell:
 
-   Cole o valor em `JWT_SECRET`. O usuário MySQL precisa ter permissões no banco `falai`.
-4. Inicie a API na porta esperada pelo frontend:
+```powershell
+cd "Desenvolvimento TCC FALAI\Back-end"
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-   ```powershell
-   uvicorn main:app --reload --port 8001
-   ```
+Edite `.env`: defina `MYSQL_USER=falai_app`, a senha criada no banco e gere um segredo JWT:
 
-5. Na raiz do projeto, abra `Front-end\index.html` no VS Code e inicie um servidor local na porta `5500` (por exemplo, Live Server). Se a API estiver em outro endereço, altere a meta `falai-api-url` no HTML e ajuste `CORS_ORIGINS` no `.env`.
+```powershell
+py -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-O formulário de denúncias e a consulta de protocolos exigem uma conta. A busca mostra apenas denúncias pertencentes ao usuário autenticado. Não publique o arquivo `.env`.
+Cole o valor gerado em `JWT_SECRET`. Não compartilhe nem versione o `.env`.
+
+Crie o primeiro administrador de forma interativa:
+
+```powershell
+py criar_admin.py
+```
+
+Inicie a API:
+
+```powershell
+uvicorn main:app --reload --port 8001
+```
+
+A documentação interativa da API fica em `http://127.0.0.1:8001/docs`.
+
+## Abrir o site
+
+Na raiz do repositório, abra `Desenvolvimento TCC FALAI\Front-end\index.html` no VS Code e inicie o Live Server na porta `5500`. O endereço da API pode ser alterado pela meta `falai-api-url` no HTML; ajuste também `CORS_ORIGINS` no `.env`.
+
+Os registros de demonstração alimentam os totais e o mapa. Denúncias enviadas por usuários são gravadas no MySQL; cada pessoa vê as próprias denúncias, enquanto administradores podem listar e atualizar todas. As localizações públicas são aproximadas para reduzir exposição de endereço exato.
