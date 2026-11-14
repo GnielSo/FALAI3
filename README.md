@@ -59,3 +59,24 @@ A documentação interativa da API fica em `http://127.0.0.1:8001/docs`.
 Na raiz do repositório, abra `Desenvolvimento TCC FALAI\Front-end\index.html` no VS Code e inicie o Live Server na porta `5500`. O endereço da API pode ser alterado pela meta `falai-api-url` no HTML; ajuste também `CORS_ORIGINS` no `.env`.
 
 Os registros de demonstração alimentam os totais e o mapa. Denúncias enviadas por usuários são gravadas no MySQL; cada pessoa vê as próprias denúncias, enquanto administradores podem listar e atualizar todas. As localizações públicas são aproximadas para reduzir exposição de endereço exato.
+
+## Demonstração pública estática
+
+A versão servida em um domínio público entra automaticamente em modo somente leitura: mostra seis ocorrências fictícias no mapa e nos totais, sem conectar à API ou ao MySQL. Login, criação de conta, envio de denúncia e consulta pessoal de protocolo ficam desativados. O modo local (`localhost` ou `127.0.0.1`) continua usando a API.
+
+Para gerar os arquivos estáticos, na raiz do repositório:
+
+```powershell
+node scripts/build-demo.js
+```
+
+O resultado fica em `dist\`. Para publicar mantendo o repositório privado, uma opção é Cloudflare Pages:
+
+1. Entre na sua conta Cloudflare e crie um projeto Pages conectado ao GitHub.
+2. Autorize acesso somente ao repositório `GnielSo/FALAI3`, se a tela permitir selecionar repositórios.
+3. Configure a branch `main`, o comando de build `node scripts/build-demo.js`, a pasta de saída `dist` e a variável `NODE_VERSION=22`.
+4. Após o deploy, confira a URL `*.pages.dev`: ela deve mostrar o aviso de demonstração e nenhum envio de formulário deve chamar a API.
+
+**Segurança:** a integração GitHub do provedor recebe acesso ao código do repositório. Não informe senhas ou tokens no chat nem os inclua no build; esta demonstração não precisa de segredos. Não habilite cadastro real nem publique dados de cidadãos nessa versão estática.
+
+O mapa carrega a biblioteca Leaflet do unpkg e os blocos cartográficos do OpenStreetMap; ao visualizar o mapa, o navegador do visitante faz requisições a esses serviços. Antes de coletar relatos reais, publique também um aviso de privacidade e defina regras de retenção e atendimento dos dados.

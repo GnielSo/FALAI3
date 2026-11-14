@@ -5,6 +5,7 @@
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
   <title>FALAI | Denúncias urbanas de Manaus</title>
   <meta content="http://127.0.0.1:8001" name="falai-api-url"/>
+  <meta content="auto" name="falai-mode"/>
 
   <!-- Leaflet: biblioteca que cria o mapa interativo -->
   <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
@@ -173,7 +174,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         </span>
        </div>
       </div>
-      <div class="notice">
+      <div class="notice" id="data-notice">
        Os totais e registros recentes são carregados do banco de dados.
       </div>
      </div>
@@ -699,7 +700,23 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      document.querySelector('meta[name="falai-api-url"]')?.content
      || "http://127.0.0.1:8001"
    ).replace(/\/+$/, "");
+   const configuredMode = document.querySelector('meta[name="falai-mode"]')?.content || "auto";
+   const localHosts = ["", "localhost", "127.0.0.1", "[::1]"];
+   const DEMO_MODE = configuredMode === "demo"
+     || new URLSearchParams(location.search).get("demo") === "1"
+     || (configuredMode === "auto" && !localHosts.includes(location.hostname.toLowerCase()));
+   const DEMO_DENUNCIAS = [
+     { categoria: "Buraco na via", gravidade: "Crítica", status: "Em Atendimento", bairro: "Cidade Nova", latitude: -3.0506, longitude: -59.96, data_criacao: "2026-10-12T12:00:00Z" },
+     { categoria: "Iluminação pública", gravidade: "Média", status: "Validado", bairro: "Compensa", latitude: -3.1105, longitude: -60.0505, data_criacao: "2026-10-11T12:00:00Z" },
+     { categoria: "Saneamento", gravidade: "Crítica", status: "Registrado", bairro: "Alvorada", latitude: -3.085, longitude: -60.03, data_criacao: "2026-10-10T12:00:00Z" },
+     { categoria: "Limpeza urbana", gravidade: "Baixa", status: "Resolvido", bairro: "Centro", latitude: -3.13, longitude: -60.023, data_criacao: "2026-10-09T12:00:00Z" },
+     { categoria: "Buraco na via", gravidade: "Média", status: "Em Atendimento", bairro: "Japiim", latitude: -3.105, longitude: -59.99, data_criacao: "2026-10-08T12:00:00Z" },
+     { categoria: "Iluminação pública", gravidade: "Baixa", status: "Registrado", bairro: "Educandos", latitude: -3.14, longitude: -60.01, data_criacao: "2026-10-07T12:00:00Z" }
+   ];
    async function apiRequest(path, options = {}) {
+     if (DEMO_MODE) {
+       throw new Error("A demonstração pública é somente para consulta; o envio de denúncias está desativado.");
+     }
      const response = await fetch(`${API_BASE_URL}${path}`, options);
      const contentType = response.headers.get("content-type") || "";
      const result = contentType.includes("application/json")
@@ -727,7 +744,7 @@ function badge(s){return `<span class="tag ${s==="Crítica"?"red":s==="Média"?"
 function item(r){const dataRegistro=r.data_criacao?new Date(r.data_criacao).toLocaleDateString("pt-BR"):"";return `<article class="report"><div><h3>${esc(r.categoria)} ${badge(r.gravidade)}</h3><p>${esc(r.bairro)} · ${esc(dataRegistro)}</p>${badge(r.status)}</div></article>`}
 function render(){const pendentes=estatisticas.em_andamento||0;["#total","#dtotal"].forEach(s=>$(s).textContent=estatisticas.total||0);["#open","#dopen"].forEach(s=>$(s).textContent=pendentes);["#done","#ddone"].forEach(s=>$(s).textContent=estatisticas.resolvidas||0);$("#recent").innerHTML=data.slice(0,4).map(item).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';$("#maplist").innerHTML=data.slice(0,5).map(r=>`<div><b>${esc(r.bairro)}</b><div class="hint">${esc(r.categoria)} · ${esc(r.status)}</div></div>`).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';const q=($("#filter")?.value||"").toLowerCase();const status=$("#statusfilter")?.value||"";const filtradas=data.filter(r=>(!q||Object.values(r).join(" ").toLowerCase().includes(q))&&(!status||r.status===status));$("#dashboard").innerHTML=filtradas.map(item).join("")||'<div class="empty">Nenhuma ocorrência encontrada.</div>'}
 
-async function carregarDenunciasPublicas(){try{const resposta=await apiRequest("/public/denuncias");data=resposta.denuncias;estatisticas=resposta;render();atualizarMarcadores(data)}catch(erro){console.error(erro);$("#recent").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';$("#maplist").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';toast(erro.message||"Falha ao carregar os dados do FALAI.")}}
+async function carregarDenunciasPublicas(){if(DEMO_MODE){data=DEMO_DENUNCIAS.map(denuncia=>({...denuncia}));estatisticas={total:data.length,em_andamento:data.filter(denuncia=>denuncia.status!=="Resolvido").length,resolvidas:data.filter(denuncia=>denuncia.status==="Resolvido").length};render();atualizarMarcadores(data);return}try{const resposta=await apiRequest("/public/denuncias");data=resposta.denuncias;estatisticas=resposta;render();atualizarMarcadores(data)}catch(erro){console.error(erro);$("#recent").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';$("#maplist").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';toast(erro.message||"Falha ao carregar os dados do FALAI.")}}
 
 let denunciasAdmin = [];
 
@@ -976,10 +993,19 @@ async function carregarPerfil() {
 // Atualiza o botão do menu conforme o tipo de usuário
 function atualizarMenuConta() {
 
+    if (DEMO_MODE) {
+        const botaoDemo = $("#nav-conta");
+        botaoDemo.textContent = "Demonstração";
+        botaoDemo.dataset.page = "inicio";
+        botaoDemo.disabled = true;
+        return;
+    }
+
     const token = localStorage.getItem("falai-token");
     const dados = localStorage.getItem("falai-usuario");
 
     const botao = $("#nav-conta");
+    botao.disabled = false;
 
     let usuario = null;
 
@@ -1032,6 +1058,11 @@ $("#admin-status").onchange = renderizarDenunciasAdmin;
 $("#atualizar-admin").onclick = carregarPainelAdmin;
 
 function go(id) {
+    if (DEMO_MODE && ["registrar", "protocolo", "entrar", "perfil", "painel-admin"].includes(id)) {
+        toast("Modo demonstração: cadastro, envio e consulta pessoal estão desativados.");
+        return;
+    }
+
     // Alterna a página visível da aplicação
     document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === id));
     document.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === id));
@@ -1063,6 +1094,11 @@ if (id === "inicio") {
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
 $("#reportform").onsubmit = async (e) => {
     e.preventDefault();
+    if (DEMO_MODE) {
+        toast("Modo demonstração: não é possível enviar denúncias.");
+        return;
+    }
+
     const token = localStorage.getItem("falai-token");
     if (!token) {
         $("#loginmsg").textContent = "Entre na sua conta antes de registrar uma denúncia.";
@@ -1127,6 +1163,11 @@ $("#reportform").onsubmit = async (e) => {
 function details(r){const dataCriacao=r.data_criacao?new Date(r.data_criacao).toLocaleString("pt-BR"):"Não informada";return `<h3>${esc(r.protocolo)}</h3>${badge(r.status)}<p><b>Título:</b> ${esc(r.titulo)}</p><p><b>Categoria:</b> ${esc(r.categoria)}</p><p><b>Gravidade:</b> ${esc(r.gravidade)}</p><p><b>Bairro:</b> ${esc(r.bairro)}</p><p><b>Endereço:</b> ${esc(r.endereco||"Não informado")}</p><p><b>Data:</b> ${esc(dataCriacao)}</p><p>${esc(r.descricao)}</p><div class="timeline"><div><strong>Registrado</strong>${esc(dataCriacao)}</div><div><strong>Status atual</strong>${esc(r.status)}</div></div>`}
 $("#searchform").onsubmit = async (e) => {
     e.preventDefault();
+    if (DEMO_MODE) {
+        toast("Modo demonstração: consulta de protocolos pessoais desativada.");
+        return;
+    }
+
     const token = localStorage.getItem("falai-token");
     if (!token) {
         $("#result").innerHTML = '<div class="empty">Entre na sua conta para consultar seus protocolos.</div>';
@@ -1155,6 +1196,10 @@ let register=false;$("#toggle").onclick=()=>{register=!register;$("#namefield").
 
 $("#loginform").onsubmit = async (e) => {
   e.preventDefault();
+  if (DEMO_MODE) {
+    toast("Modo demonstração: login e criação de contas estão desativados.");
+    return;
+  }
 
   // Se estiver no modo de cadastro
   if (register) {
@@ -1313,6 +1358,10 @@ $("#reportform").addEventListener("reset", () => {
 // --------------------------------------------------
 
 atualizarMenuConta();
+if (DEMO_MODE) {
+    $("#data-notice").textContent =
+        "Modo demonstração: exemplos fictícios; login, cadastro e envio não estão habilitados.";
+}
 render();
 carregarDenunciasPublicas();
   </script>
