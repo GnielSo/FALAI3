@@ -600,14 +600,14 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        Senhas são protegidas no servidor e as ações privadas exigem autenticação.
       </p>
       <div class="notice">
-       Dados demonstrativos e configurações de acessibilidade ficam no navegador; denúncias registradas são salvas na API.
+       Configurações de acessibilidade ficam no navegador. Denúncias, contas e atualizações são processadas pelo servidor do FALAI.
       </div>
      </div>
     </div>
    </section>
   </main>
   <footer>
-   FALAI &middot; Prot&oacute;tipo acad&ecirc;mico de den&uacute;ncias urbanas de Manaus &middot; Dados demonstrativos
+   FALAI &middot; Canal de den&uacute;ncias urbanas de Manaus
   </footer>
   <!-- Ferramentas de acessibilidade -->
   <div class="a11y">
@@ -701,8 +701,8 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      || "http://127.0.0.1:8001"
    ).replace(/\/+$/, "");
    const configuredMode = document.querySelector('meta[name="falai-mode"]')?.content || "api";
-   const DEMO_MODE = configuredMode === "demo"
-     || new URLSearchParams(location.search).get("demo") === "1";
+   const DEMO_MODE = configuredMode === "demo";
+   const API_UNAVAILABLE_MESSAGE = "O serviço está iniciando ou temporariamente indisponível. Aguarde alguns instantes e tente novamente. Se estava enviando uma denúncia, confira seus registros antes de reenviar.";
    const DEMO_DENUNCIAS = [
      { protocolo: "FAL-DEMO-0001", titulo: "Buraco próximo à parada", descricao: "Buraco grande na pista, próximo ao ponto de ônibus.", categoria: "Buraco na via", gravidade: "Crítica", status: "Em Atendimento", bairro: "Cidade Nova", endereco: "Av. Noel Nutels", latitude: -3.0506, longitude: -59.96, data_criacao: "2026-10-12T12:00:00Z" },
      { protocolo: "FAL-DEMO-0002", titulo: "Poste sem iluminação", descricao: "Lâmpada apagada em trecho movimentado da rua.", categoria: "Iluminação pública", gravidade: "Média", status: "Validado", bairro: "Compensa", endereco: "Rua da Prosperidade", latitude: -3.1105, longitude: -60.0505, data_criacao: "2026-10-11T12:00:00Z" },
@@ -716,18 +716,27 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      if (DEMO_MODE) {
        throw new Error("A demonstração pública é somente para consulta; o envio de denúncias está desativado.");
      }
-     const response = await fetch(`${API_BASE_URL}${path}`, options);
+     let response;
+     try {
+       response = await fetch(`${API_BASE_URL}${path}`, options);
+     } catch {
+       const error = new Error(API_UNAVAILABLE_MESSAGE);
+       error.status = 0;
+       throw error;
+     }
      const contentType = response.headers.get("content-type") || "";
      const result = contentType.includes("application/json")
        ? await response.json()
        : {};
      if (!response.ok) {
        const detail = result.detail;
-       const message = typeof detail === "string"
-         ? detail
-         : Array.isArray(detail) && detail[0]?.msg
-           ? detail[0].msg
-           : "Não foi possível concluir a solicitação.";
+       const message = response.status >= 500
+         ? API_UNAVAILABLE_MESSAGE
+         : typeof detail === "string"
+           ? detail
+           : Array.isArray(detail) && detail[0]?.msg
+             ? detail[0].msg
+             : "Não foi possível concluir a solicitação.";
        const error = new Error(message);
        error.status = response.status;
        throw error;

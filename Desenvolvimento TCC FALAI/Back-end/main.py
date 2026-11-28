@@ -1,22 +1,26 @@
-from fastapi import FastAPI, HTTPException, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.middleware.cors import CORSMiddleware
-import mysql.connector
+import logging
+import os
 import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+import jwt
+import mysql.connector
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from mysql.connector import Error as MySQLError, IntegrityError
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
-from mysql.connector import IntegrityError
-import os
-import jwt
-from datetime import datetime, timedelta, timezone
-from dotenv import load_dotenv
-from typing import Literal
 
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
+APP_ENV = os.getenv("APP_ENV", "development").lower()
 JWT_SECRET = os.getenv("JWT_SECRET")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
@@ -59,12 +63,15 @@ class UsuarioCadastro(BaseModel):
     email: EmailStr
     senha: str = Field(min_length=8, max_length=128)
 
+
 senha_hash = PasswordHash.recommended()
 security = HTTPBearer()
+
 
 class UsuarioLogin(BaseModel):
     email: EmailStr
     senha: str
+
 
 class DenunciaCadastro(BaseModel):
     titulo: str = Field(min_length=3, max_length=150)
@@ -76,8 +83,10 @@ class DenunciaCadastro(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
 
+
 class AtualizarStatus(BaseModel):
     status: Literal["Registrado", "Validado", "Em Atendimento", "Resolvido"]
+
 
 def criar_token(usuario_id, tipo):
     expiracao = datetime.now(timezone.utc) + timedelta(
@@ -97,6 +106,7 @@ def criar_token(usuario_id, tipo):
     )
 
     return token
+
 
 def verificar_token(
     credenciais: HTTPAuthorizationCredentials = Depends(security)
@@ -119,6 +129,7 @@ def verificar_token(
             status_code=401,
             detail="Token inválido ou expirado."
         )
+
 
 def verificar_admin(
     usuario_id: int = Depends(verificar_token)
@@ -146,25 +157,56 @@ def verificar_admin(
         cursor.close()
         conexao.close()
 
+
 def conectar_banco():
-    return mysql.connector.connect(**MYSQL_CONFIG)
+    try:
+        return mysql.connector.connect(**MYSQL_CONFIG)
+    except MySQLError as erro:
+        logger.warning(
+            "MySQL connection unavailable (%s).",
+            type(erro).__name__
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Banco de dados temporariamente indisponível. "
+                "Tente novamente em instantes."
+            )
+        ) from erro
+
 
 def gerar_protocolo():
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     return f"FAL-{timestamp}-{secrets.token_hex(4).upper()}"
 
+
+# Usuarios
 @app.get("/")
 def inicio():
     return {"mensagem": "API do FALAI funcionando!"}
 
-@app.get("/teste-banco")
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+def readiness():
+    conexao = conectar_banco()
+    conexao.close()
+    return {"status": "ok", "database": "ok"}
+
+
+@app.get("/teste-banco", include_in_schema=APP_ENV != "production")
 def teste_banco():
+    if APP_ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found.")
+
     conexao = conectar_banco()
     conexao.close()
     return {"mensagem": "Conexão com MySQL funcionando!"}
 
-    
-    #cadastrar_usuario
 
 @app.post("/usuarios")
 def cadastrar_usuario(usuario: UsuarioCadastro):
@@ -200,6 +242,7 @@ def cadastrar_usuario(usuario: UsuarioCadastro):
     finally:
         cursor.close()
         conexao.close()
+
 
 @app.post("/login")
 def login(usuario: UsuarioLogin):
@@ -255,6 +298,7 @@ def login(usuario: UsuarioLogin):
         cursor.close()
         conexao.close()
 
+
 @app.get("/me")
 def usuario_logado(usuario_id: int = Depends(verificar_token)):
 
@@ -279,8 +323,10 @@ def usuario_logado(usuario_id: int = Depends(verificar_token)):
 
     finally:
         cursor.close()
-        conexao.close()         
+        conexao.close()
 
+
+# Denuncias
 @app.post("/denuncias")
 def cadastrar_denuncia(
     denuncia: DenunciaCadastro,
@@ -342,6 +388,7 @@ def cadastrar_denuncia(
         cursor.close()
         conexao.close()
 
+
 @app.get("/public/denuncias")
 def listar_denuncias_publicas():
     conexao = conectar_banco()
@@ -386,6 +433,7 @@ def listar_denuncias_publicas():
         cursor.close()
         conexao.close()
 
+
 @app.get("/admin/denuncias")
 def listar_todas_denuncias(
     usuario_id: int = Depends(verificar_admin)
@@ -413,31 +461,17 @@ def listar_todas_denuncias(
         cursor.close()
         conexao.close()
 
+
 @app.patch("/admin/denuncias/{protocolo}/status")
 def atualizar_status_denuncia(
     protocolo: str,
     dados: AtualizarStatus,
     usuario_id: int = Depends(verificar_admin)
 ):
-    # Status permitidos no sistema
-    status_permitidos = [
-        "Registrado",
-        "Validado",
-        "Em Atendimento",
-        "Resolvido"
-    ]
-
-    if dados.status not in status_permitidos:
-        raise HTTPException(
-            status_code=400,
-            detail="Status inválido."
-        )
-
     conexao = conectar_banco()
     cursor = conexao.cursor(dictionary=True)
 
     try:
-        # Verifica se a denúncia existe
         cursor.execute(
             "SELECT id FROM denuncias WHERE protocolo = %s",
             (protocolo,)
@@ -451,7 +485,6 @@ def atualizar_status_denuncia(
                 detail="Denúncia não encontrada."
             )
 
-        # Atualiza o status no banco
         cursor.execute(
             "UPDATE denuncias SET status = %s WHERE protocolo = %s",
             (dados.status, protocolo)
@@ -467,7 +500,8 @@ def atualizar_status_denuncia(
 
     finally:
         cursor.close()
-        conexao.close()        
+        conexao.close()
+
 
 @app.get("/minhas-denuncias")
 def listar_minhas_denuncias(
