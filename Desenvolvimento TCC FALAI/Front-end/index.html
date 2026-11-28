@@ -215,7 +215,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
     <h2>
      Registrar ocorr&ecirc;ncia
     </h2>
-    <p class="muted">
+    <p class="muted" id="registration-intro">
      Entre na sua conta para registrar e acompanhar uma denúncia.
     </p>
     <div class="columns">
@@ -341,7 +341,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
     <h2>
      Consultar protocolo
     </h2>
-    <p class="muted">
+    <p class="muted" id="protocol-intro">
      Consulte o protocolo de uma denúncia da sua conta.
     </p>
     <div class="columns">
@@ -355,7 +355,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
       <button class="primary">
        Consultar
       </button>
-      <p class="hint">
+      <p class="hint" id="protocol-hint">
        É necessário entrar na conta que registrou a denúncia.
       </p>
      </form>
@@ -704,13 +704,14 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
    const DEMO_MODE = configuredMode === "demo"
      || new URLSearchParams(location.search).get("demo") === "1";
    const DEMO_DENUNCIAS = [
-     { categoria: "Buraco na via", gravidade: "Crítica", status: "Em Atendimento", bairro: "Cidade Nova", latitude: -3.0506, longitude: -59.96, data_criacao: "2026-10-12T12:00:00Z" },
-     { categoria: "Iluminação pública", gravidade: "Média", status: "Validado", bairro: "Compensa", latitude: -3.1105, longitude: -60.0505, data_criacao: "2026-10-11T12:00:00Z" },
-     { categoria: "Saneamento", gravidade: "Crítica", status: "Registrado", bairro: "Alvorada", latitude: -3.085, longitude: -60.03, data_criacao: "2026-10-10T12:00:00Z" },
-     { categoria: "Limpeza urbana", gravidade: "Baixa", status: "Resolvido", bairro: "Centro", latitude: -3.13, longitude: -60.023, data_criacao: "2026-10-09T12:00:00Z" },
-     { categoria: "Buraco na via", gravidade: "Média", status: "Em Atendimento", bairro: "Japiim", latitude: -3.105, longitude: -59.99, data_criacao: "2026-10-08T12:00:00Z" },
-     { categoria: "Iluminação pública", gravidade: "Baixa", status: "Registrado", bairro: "Educandos", latitude: -3.14, longitude: -60.01, data_criacao: "2026-10-07T12:00:00Z" }
+     { protocolo: "FAL-DEMO-0001", titulo: "Buraco próximo à parada", descricao: "Buraco grande na pista, próximo ao ponto de ônibus.", categoria: "Buraco na via", gravidade: "Crítica", status: "Em Atendimento", bairro: "Cidade Nova", endereco: "Av. Noel Nutels", latitude: -3.0506, longitude: -59.96, data_criacao: "2026-10-12T12:00:00Z" },
+     { protocolo: "FAL-DEMO-0002", titulo: "Poste sem iluminação", descricao: "Lâmpada apagada em trecho movimentado da rua.", categoria: "Iluminação pública", gravidade: "Média", status: "Validado", bairro: "Compensa", endereco: "Rua da Prosperidade", latitude: -3.1105, longitude: -60.0505, data_criacao: "2026-10-11T12:00:00Z" },
+     { protocolo: "FAL-DEMO-0003", titulo: "Acúmulo de água na via", descricao: "Água acumulada após chuva indica possível problema de drenagem.", categoria: "Saneamento", gravidade: "Crítica", status: "Registrado", bairro: "Alvorada", endereco: "Próximo à praça do bairro", latitude: -3.085, longitude: -60.03, data_criacao: "2026-10-10T12:00:00Z" },
+     { protocolo: "FAL-DEMO-0004", titulo: "Resíduos na calçada", descricao: "Há resíduos acumulados na calçada, dificultando a passagem.", categoria: "Limpeza urbana", gravidade: "Baixa", status: "Resolvido", bairro: "Centro", endereco: "Rua dos Andradas", latitude: -3.13, longitude: -60.023, data_criacao: "2026-10-09T12:00:00Z" },
+     { protocolo: "FAL-DEMO-0005", titulo: "Desnível na pista", descricao: "Desnível próximo ao cruzamento pode causar acidentes.", categoria: "Buraco na via", gravidade: "Média", status: "Em Atendimento", bairro: "Japiim", endereco: "Av. Rodrigo Otávio", latitude: -3.105, longitude: -59.99, data_criacao: "2026-10-08T12:00:00Z" },
+     { protocolo: "FAL-DEMO-0006", titulo: "Iluminação fraca", descricao: "Poste com iluminação insuficiente na via.", categoria: "Iluminação pública", gravidade: "Baixa", status: "Registrado", bairro: "Educandos", endereco: "Rua Inocêncio de Araújo", latitude: -3.14, longitude: -60.01, data_criacao: "2026-10-07T12:00:00Z" }
    ];
+   const DEMO_LOCAL_STORAGE_KEY = "falai-demo-denuncias";
    async function apiRequest(path, options = {}) {
      if (DEMO_MODE) {
        throw new Error("A demonstração pública é somente para consulta; o envio de denúncias está desativado.");
@@ -742,7 +743,10 @@ function badge(s){return `<span class="tag ${s==="Crítica"?"red":s==="Média"?"
 function item(r){const dataRegistro=r.data_criacao?new Date(r.data_criacao).toLocaleDateString("pt-BR"):"";return `<article class="report"><div><h3>${esc(r.categoria)} ${badge(r.gravidade)}</h3><p>${esc(r.bairro)} · ${esc(dataRegistro)}</p>${badge(r.status)}</div></article>`}
 function render(){const pendentes=estatisticas.em_andamento||0;["#total","#dtotal"].forEach(s=>$(s).textContent=estatisticas.total||0);["#open","#dopen"].forEach(s=>$(s).textContent=pendentes);["#done","#ddone"].forEach(s=>$(s).textContent=estatisticas.resolvidas||0);$("#recent").innerHTML=data.slice(0,4).map(item).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';$("#maplist").innerHTML=data.slice(0,5).map(r=>`<div><b>${esc(r.bairro)}</b><div class="hint">${esc(r.categoria)} · ${esc(r.status)}</div></div>`).join("")||'<div class="empty">Nenhuma denúncia registrada ainda.</div>';const q=($("#filter")?.value||"").toLowerCase();const status=$("#statusfilter")?.value||"";const filtradas=data.filter(r=>(!q||Object.values(r).join(" ").toLowerCase().includes(q))&&(!status||r.status===status));$("#dashboard").innerHTML=filtradas.map(item).join("")||'<div class="empty">Nenhuma ocorrência encontrada.</div>'}
 
-async function carregarDenunciasPublicas(){if(DEMO_MODE){data=DEMO_DENUNCIAS.map(denuncia=>({...denuncia}));estatisticas={total:data.length,em_andamento:data.filter(denuncia=>denuncia.status!=="Resolvido").length,resolvidas:data.filter(denuncia=>denuncia.status==="Resolvido").length};render();atualizarMarcadores(data);return}try{const resposta=await apiRequest("/public/denuncias");data=resposta.denuncias;estatisticas=resposta;render();atualizarMarcadores(data)}catch(erro){console.error(erro);$("#recent").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';$("#maplist").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';toast(erro.message||"Falha ao carregar os dados do FALAI.")}}
+function carregarDenunciasDemoLocais(){try{const salvo=localStorage.getItem(DEMO_LOCAL_STORAGE_KEY);if(!salvo)return[];const registros=JSON.parse(salvo);if(!Array.isArray(registros))throw new Error("O conteúdo salvo não é uma lista.");const campos=["protocolo","titulo","descricao","categoria","gravidade","status","bairro","data_criacao"];const validos=registros.filter(registro=>registro&&typeof registro==="object"&&!Array.isArray(registro)&&campos.every(campo=>typeof registro[campo]==="string")&&Number.isFinite(Date.parse(registro.data_criacao))&&(registro.latitude==null||Number.isFinite(Number(registro.latitude)))&&(registro.longitude==null||Number.isFinite(Number(registro.longitude))));if(validos.length!==registros.length)console.error("Alguns registros locais de demonstração foram ignorados por estarem inválidos.");return validos}catch(erro){console.error("Não foi possível carregar os registros locais de demonstração.",erro);toast("Não foi possível carregar os registros de demonstração salvos neste navegador.");return[]}}
+let denunciasDemoLocais=[];
+function listarDenunciasDemo(){return[...DEMO_DENUNCIAS,...denunciasDemoLocais].sort((a,b)=>Date.parse(b.data_criacao)-Date.parse(a.data_criacao))}
+async function carregarDenunciasPublicas(){if(DEMO_MODE){data=listarDenunciasDemo();estatisticas={total:data.length,em_andamento:data.filter(denuncia=>denuncia.status!=="Resolvido").length,resolvidas:data.filter(denuncia=>denuncia.status==="Resolvido").length};render();atualizarMarcadores(data);return}try{const resposta=await apiRequest("/public/denuncias");data=resposta.denuncias;estatisticas=resposta;render();atualizarMarcadores(data)}catch(erro){console.error(erro);$("#recent").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';$("#maplist").innerHTML='<div class="empty">Não foi possível carregar as denúncias.</div>';toast(erro.message||"Falha ao carregar os dados do FALAI.")}}
 
 let denunciasAdmin = [];
 
@@ -1056,12 +1060,12 @@ $("#admin-status").onchange = renderizarDenunciasAdmin;
 $("#atualizar-admin").onclick = carregarPainelAdmin;
 
 function go(id) {
-    if (DEMO_MODE && ["registrar", "protocolo", "entrar", "perfil", "painel-admin"].includes(id)) {
-        toast("Modo demonstração: cadastro, envio e consulta pessoal estão desativados.");
+    if (DEMO_MODE && ["entrar", "perfil", "painel-admin"].includes(id)) {
+        toast("Modo demonstração: contas e painel administrativo estão desativados.");
         return;
     }
 
-    if (id === "registrar" && !localStorage.getItem("falai-token")) {
+    if (!DEMO_MODE && id === "registrar" && !localStorage.getItem("falai-token")) {
         $("#loginmsg").textContent =
             "Entre ou crie uma conta FALAI para registrar uma denúncia.";
         id = "entrar";
@@ -1099,7 +1103,35 @@ document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.p
 $("#reportform").onsubmit = async (e) => {
     e.preventDefault();
     if (DEMO_MODE) {
-        toast("Modo demonstração: não é possível enviar denúncias.");
+        const denuncia={
+            protocolo:`FAL-DEMO-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`,
+            titulo:$("#report-title").value.trim(),
+            descricao:$("#description").value.trim(),
+            categoria:$("#category").value,
+            gravidade:$("#severity").value,
+            bairro:$("#neighborhood").value.trim(),
+            endereco:$("#address").value.trim()||null,
+            latitude:$("#latitude").value?Number($("#latitude").value):null,
+            longitude:$("#longitude").value?Number($("#longitude").value):null,
+            status:"Registrado",
+            data_criacao:new Date().toISOString()
+        };
+        denunciasDemoLocais.push(denuncia);
+        try {
+            localStorage.setItem(DEMO_LOCAL_STORAGE_KEY,JSON.stringify(denunciasDemoLocais));
+        } catch (erro) {
+            denunciasDemoLocais.pop();
+            console.error("Não foi possível salvar o registro de demonstração neste navegador.",erro);
+            $("#reportmsg").textContent="Não foi possível salvar a demonstração neste navegador. Verifique as configurações de armazenamento e tente novamente.";
+            return;
+        }
+        $("#reportform").reset();
+        await carregarDenunciasPublicas();
+        $("#code").value=denuncia.protocolo;
+        $("#result").innerHTML=details(denuncia);
+        $("#reportmsg").textContent="Registro fictício criado apenas para esta demonstração.";
+        go("protocolo");
+        toast(`Protocolo de demonstração: ${denuncia.protocolo}`);
         return;
     }
 
@@ -1168,7 +1200,11 @@ function details(r){const dataCriacao=r.data_criacao?new Date(r.data_criacao).to
 $("#searchform").onsubmit = async (e) => {
     e.preventDefault();
     if (DEMO_MODE) {
-        toast("Modo demonstração: consulta de protocolos pessoais desativada.");
+        const protocolo=$("#code").value.trim().toLowerCase();
+        const denuncia=listarDenunciasDemo().find(item=>item.protocolo.toLowerCase()===protocolo);
+        $("#result").innerHTML=denuncia
+            ? details(denuncia)
+            : '<div class="empty">Protocolo de demonstração não encontrado. Confira o código de exemplo ou registre uma ocorrência fictícia.</div>';
         return;
     }
 
@@ -1363,8 +1399,15 @@ $("#reportform").addEventListener("reset", () => {
 
 atualizarMenuConta();
 if (DEMO_MODE) {
+    denunciasDemoLocais=carregarDenunciasDemoLocais();
     $("#data-notice").textContent =
-        "Modo demonstração: exemplos fictícios; login, cadastro e envio não estão habilitados.";
+        "Demonstração interativa: os exemplos são fictícios. Registros feitos aqui ficam somente neste navegador e não são enviados à API nem ao banco.";
+    $("#registration-intro").textContent =
+        "Experimente enviar um registro fictício. Ele será salvo somente neste navegador e não será encaminhado a nenhum serviço.";
+    $("#protocol-intro").textContent =
+        "Consulte um protocolo de exemplo ou um registro fictício criado neste navegador.";
+    $("#protocol-hint").textContent =
+        "Exemplos: FAL-DEMO-0001, FAL-DEMO-0002 ou FAL-DEMO-0003. Seus registros de teste ficam somente neste navegador.";
 }
 render();
 carregarDenunciasPublicas();

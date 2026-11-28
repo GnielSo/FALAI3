@@ -62,7 +62,7 @@ Os registros de demonstração alimentam os totais e o mapa. Denúncias enviadas
 
 ## Demonstração pública estática
 
-O build de demonstração mostra seis ocorrências fictícias no mapa e nos totais, sem conectar à API ou ao MySQL. Login, criação de conta, envio de denúncia e consulta pessoal de protocolo ficam desativados. Gere somente quando quiser uma vitrine sem recebimento de relatos:
+O build de demonstração mostra ocorrências fictícias no mapa e nos totais, sem conectar à API ou ao MySQL. As abas de registro e protocolo permitem testar o fluxo com dados fictícios; novos registros ficam salvos somente no navegador utilizado e não são enviados a um serviço nem compartilhados com outros visitantes. Login, criação de contas e painel administrativo continuam desativados. Não use dados pessoais ou denúncias reais nessa demonstração.
 
 Para gerar os arquivos estáticos, na raiz do repositório:
 
@@ -75,7 +75,7 @@ O resultado fica em `dist\`. Para publicar essa demonstração mantendo o reposi
 1. Entre na sua conta Cloudflare e crie um projeto Pages conectado ao GitHub.
 2. Autorize acesso somente ao repositório `GnielSo/FALAI3`, se a tela permitir selecionar repositórios.
 3. Configure a branch `main`, o comando de build `node scripts/build-demo.js`, a pasta de saída `dist` e a variável `NODE_VERSION=22`.
-4. Após o deploy, confira a URL `*.pages.dev`: ela deve mostrar o aviso de demonstração e nenhum envio de formulário deve chamar a API.
+4. Após o deploy, confira a URL `*.pages.dev`: ela deve mostrar o aviso de demonstração. O envio de registros deve gerar um protocolo `FAL-DEMO-*` e funcionar sem chamar a API.
 
 **Segurança:** a integração GitHub do provedor recebe acesso ao código do repositório. Não informe senhas ou tokens no chat nem os inclua no build; esta demonstração não precisa de segredos. Não habilite cadastro real nem publique dados de cidadãos nessa versão estática.
 
