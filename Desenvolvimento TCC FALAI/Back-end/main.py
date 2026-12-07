@@ -657,7 +657,20 @@ def listar_todas_denuncias(
     try:
         sql = """
             SELECT
-                d.*,
+                d.id,
+                d.protocolo,
+                d.titulo,
+                d.descricao,
+                d.categoria,
+                d.gravidade,
+                d.bairro,
+                d.endereco,
+                d.status,
+                d.latitude,
+                d.longitude,
+                d.usuario_id,
+                d.foto_tipo,
+                d.data_criacao,
                 u.nome AS nome_usuario,
                 u.email AS email_usuario
             FROM denuncias d
