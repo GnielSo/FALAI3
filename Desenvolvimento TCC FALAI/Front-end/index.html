@@ -219,13 +219,13 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
      Entre na sua conta para registrar e acompanhar uma denúncia.
     </p>
     <div class="columns">
-     <form class="panel" id="reportform">
+     <form class="panel" id="reportform" novalidate>
       <div class="formgrid">
        <div class="field full">
         <label for="report-title">
          Título *
         </label>
-        <input id="report-title" maxlength="150" required="" placeholder="Resuma o problema"/>
+        <input id="report-title" minlength="3" maxlength="150" required="" placeholder="Resuma o problema"/>
        </div>
        <div class="field">
         <label for="category">
@@ -272,7 +272,7 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         <label for="description">
          Descrição *
         </label>
-        <textarea id="description" maxlength="700" placeholder="Descreva o problema e pontos de refer&ecirc;ncia..." required=""></textarea>
+        <textarea id="description" minlength="10" maxlength="700" placeholder="Descreva o problema e pontos de refer&ecirc;ncia..." required=""></textarea>
        </div>
        <div class="field">
         <label for="neighborhood">
@@ -286,6 +286,44 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
         </label>
         <input id="address" maxlength="255" placeholder="Rua, avenida ou ponto de refer&ecirc;ncia"/>
        </div>
+
+<!-- Fotografia da ocorrência -->
+<div class="field full">
+
+    <label for="photo">
+        Fotografia da ocorrência (opcional)
+    </label>
+
+    <input
+        type="file"
+        id="photo"
+        name="photo"
+        accept="image/jpeg,image/png,image/webp"
+    />
+
+    <span class="hint">
+        Formatos permitidos: JPG, PNG e WEBP.
+        Tamanho máximo: 1 MB.
+    </span>
+
+    <img
+        id="photo-preview"
+        alt="Pré-visualização da ocorrência"
+        style="display:none; max-width:100%;
+               max-height:250px; object-fit:contain;
+               border-radius:8px; margin-top:10px;"
+    />
+
+    <button
+        type="button"
+        id="remove-photo"
+        style="display:none; margin-top:8px;"
+    >
+        Remover fotografia
+    </button>
+
+</div>
+
        <div class="field full">
         <button id="pick-location" type="button">Selecionar localização no mapa</button>
         <span class="hint" id="location-selection">Localização geográfica opcional.</span>
@@ -730,13 +768,27 @@ header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(
        : {};
      if (!response.ok) {
        const detail = result.detail;
-       const message = response.status >= 500
-         ? API_UNAVAILABLE_MESSAGE
-         : typeof detail === "string"
-           ? detail
-           : Array.isArray(detail) && detail[0]?.msg
-             ? detail[0].msg
-             : "Não foi possível concluir a solicitação.";
+         let message = "Não foi possível concluir a solicitação.";
+         if (response.status >= 500) {
+           message = API_UNAVAILABLE_MESSAGE;
+         } else if (typeof detail === "string") {
+           message = detail;
+         } else if (detail && typeof detail === "object") {
+           const errors = Array.isArray(detail.errors)
+             ? detail.errors
+             : Array.isArray(detail.detail?.errors)
+               ? detail.detail.errors
+               : [];
+           if (errors.length && errors[0]?.message) {
+             message = errors.map(erro => erro.message).join(" ");
+           } else if (typeof detail.detail === "string") {
+             message = detail.detail;
+           } else if (detail.message) {
+             message = detail.message;
+           }
+         } else if (Array.isArray(detail) && detail[0]?.msg) {
+           message = detail[0].msg;
+         }
        const error = new Error(message);
        error.status = response.status;
        throw error;
@@ -1109,8 +1161,100 @@ if (id === "inicio") {
 
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
+function validarCamposDenuncia() {
+    const campos = [
+        {
+            id: "report-title",
+            valor: $("#report-title").value.trim(),
+            minimo: 3,
+            maximo: 150,
+            nome: "Título"
+        },
+        {
+            id: "description",
+            valor: $("#description").value.trim(),
+            minimo: 10,
+            maximo: 700,
+            nome: "Descrição"
+        },
+        {
+            id: "category",
+            valor: $("#category").value.trim(),
+            minimo: 2,
+            maximo: 80,
+            nome: "Categoria"
+        },
+        {
+            id: "neighborhood",
+            valor: $("#neighborhood").value.trim(),
+            minimo: 2,
+            maximo: 120,
+            nome: "Bairro"
+        }
+    ];
+
+    for (const campo of campos) {
+        if (campo.valor.length < campo.minimo) {
+            $("#reportmsg").textContent =
+                `${campo.nome}: informe pelo menos ${campo.minimo} caracteres.`;
+            $("#" + campo.id).focus();
+            return false;
+        }
+        if (campo.valor.length > campo.maximo) {
+            $("#reportmsg").textContent =
+                `${campo.nome}: limite máximo de ${campo.maximo} caracteres.`;
+            $("#" + campo.id).focus();
+            return false;
+        }
+    }
+
+    const endereco = $("#address").value.trim();
+    if (endereco.length > 255) {
+        $("#reportmsg").textContent = "Endereço: limite máximo de 255 caracteres.";
+        $("#address").focus();
+        return false;
+    }
+
+    const gravidades = ["Baixa", "Média", "Crítica"];
+    if (!gravidades.includes($("#severity").value)) {
+        $("#reportmsg").textContent = "Gravidade: use Baixa, Média ou Crítica.";
+        $("#severity").focus();
+        return false;
+    }
+
+    const latitude = $("#latitude").value ? Number($("#latitude").value) : null;
+    const longitude = $("#longitude").value ? Number($("#longitude").value) : null;
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+        $("#reportmsg").textContent = "Latitude: informe um valor entre -90 e 90.";
+        return false;
+    }
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+        $("#reportmsg").textContent = "Longitude: informe um valor entre -180 e 180.";
+        return false;
+    }
+
+    const foto = $("#photo").files[0];
+    if (foto) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(foto.type)) {
+            $("#reportmsg").textContent = "Fotografia: selecione uma imagem JPG, PNG ou WEBP.";
+            $("#photo").focus();
+            return false;
+        }
+        if (foto.size > 1024 * 1024) {
+            $("#reportmsg").textContent = "Fotografia: o tamanho máximo permitido é 1 MB.";
+            $("#photo").focus();
+            return false;
+        }
+    }
+
+    $("#reportmsg").textContent = "";
+    return true;
+}
 $("#reportform").onsubmit = async (e) => {
     e.preventDefault();
+    if (!validarCamposDenuncia()) {
+        return;
+    }
     if (DEMO_MODE) {
         const denuncia={
             protocolo:`FAL-DEMO-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`,
@@ -1161,23 +1305,56 @@ $("#reportform").onsubmit = async (e) => {
     $("#reportmsg").textContent = "Enviando denúncia...";
 
     try {
-        const resultado = await apiRequest("/denuncias", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${token}`
-            },
-            body: JSON.stringify({
-                titulo: $("#report-title").value.trim(),
-                descricao,
-                categoria: $("#category").value,
-                gravidade: $("#severity").value,
-                bairro,
-                endereco: endereco || null,
-                latitude: latitude ? Number(latitude) : null,
-                longitude: longitude ? Number(longitude) : null
-            })
-        });
+        // Prepara os dados da denúncia
+        const dadosDenuncia = {
+            titulo: $("#report-title").value.trim(),
+            descricao,
+            categoria: $("#category").value,
+            gravidade: $("#severity").value,
+            bairro,
+            endereco: endereco || null,
+            latitude: latitude ? Number(latitude) : null,
+            longitude: longitude ? Number(longitude) : null
+        };
+
+        // Recupera a fotografia selecionada
+        const foto = $("#photo").files[0];
+
+        let resultado;
+
+        // Envio da denúncia com fotografia
+        if (foto) {
+            const formData = new FormData();
+
+            for (const [chave, valor] of Object.entries(dadosDenuncia)) {
+                if (valor !== null && valor !== undefined) {
+                    formData.append(chave, String(valor));
+                }
+            }
+
+            formData.append("foto", foto);
+
+            resultado = await apiRequest("/denuncias/com-foto", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                },
+                body: formData
+            });
+
+        } else {
+
+            // Envio da denúncia sem fotografia
+            resultado = await apiRequest("/denuncias", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify(dadosDenuncia)
+            });
+        }
+
 
         const denuncia = {
             protocolo: resultado.protocolo,
@@ -1421,6 +1598,71 @@ if (DEMO_MODE) {
 render();
 carregarDenunciasPublicas();
   </script>
+<!-- Controle das fotografias -->
+<script>
+(() => {
+    const photoInput = document.getElementById("photo");
+    const photoPreview = document.getElementById("photo-preview");
+    const removePhoto = document.getElementById("remove-photo");
+    const reportForm = document.getElementById("reportform");
+
+    const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    ];
+
+    const maxSize = 1024 * 1024;
+    let previewUrl = null;
+
+    function clearPhoto() {
+        if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+
+        photoInput.value = "";
+        photoPreview.removeAttribute("src");
+        photoPreview.style.display = "none";
+        removePhoto.style.display = "none";
+    }
+
+    photoInput.addEventListener("change", function () {
+        const file = this.files[0];
+
+        if (!file) {
+            clearPhoto();
+            return;
+        }
+
+        if (!allowedTypes.includes(file.type)) {
+            alert("Selecione uma imagem JPG, PNG ou WEBP.");
+            clearPhoto();
+            return;
+        }
+
+        if (file.size > maxSize) {
+            alert("A fotografia deve ter no máximo 1 MB.");
+            clearPhoto();
+            return;
+        }
+
+        if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+        }
+
+        previewUrl = URL.createObjectURL(file);
+        photoPreview.src = previewUrl;
+        photoPreview.style.display = "block";
+        removePhoto.style.display = "block";
+    });
+
+    removePhoto.addEventListener("click", clearPhoto);
+
+    reportForm.addEventListener("reset", clearPhoto);
+})();
+</script>
+
  </body>
 </html>
 

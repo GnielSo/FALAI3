@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS denuncias (
     latitude DECIMAL(10, 7) NULL,
     longitude DECIMAL(10, 7) NULL,
     usuario_id BIGINT UNSIGNED NULL,
+    foto MEDIUMBLOB NULL,
+    foto_tipo VARCHAR(30) NULL,
     data_criacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_denuncias_protocolo (protocolo),

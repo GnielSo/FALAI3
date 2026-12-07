@@ -2,18 +2,20 @@ import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from typing import Literal
 
 import jwt
 import mysql.connector
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, File, Form, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mysql.connector import Error as MySQLError, IntegrityError
 from pwdlib import PasswordHash
-from pydantic import BaseModel, EmailStr, Field
-
+from pydantic import BaseModel, EmailStr, Field, ValidationError, field_validator
+from PIL import Image, UnidentifiedImageError
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
@@ -30,6 +32,16 @@ MYSQL_CONFIG = {
     "password": os.getenv("MYSQL_PASSWORD"),
     "database": os.getenv("MYSQL_DATABASE", "falai"),
     "port": int(os.getenv("MYSQL_PORT", "3306")),
+    "charset": "utf8mb4",
+    "collation": "utf8mb4_unicode_ci",
+    "autocommit": False,
+    "sql_mode": (
+        "STRICT_ALL_TABLES,"
+        "NO_ZERO_DATE,"
+        "NO_ZERO_IN_DATE,"
+        "ERROR_FOR_DIVISION_BY_ZERO,"
+        "NO_ENGINE_SUBSTITUTION"
+    ),
 }
 CORS_ORIGINS = [
     origin.strip()
@@ -58,6 +70,73 @@ app.add_middleware(
 )
 
 
+CAMPOS_DENUNCIA_PT = {
+    "titulo": "Título",
+    "descricao": "Descrição",
+    "categoria": "Categoria",
+    "gravidade": "Gravidade",
+    "bairro": "Bairro",
+    "endereco": "Endereço",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "foto": "Fotografia",
+}
+
+
+def formatar_erros_validacao(erro):
+    erros = []
+    for item in erro.errors():
+        loc = item.get("loc", ())
+        campo = str(loc[-1]) if loc else "dados"
+        tipo = item.get("type", "")
+        mensagem = item.get("msg", "")
+
+        if campo in CAMPOS_DENUNCIA_PT:
+            rotulo = CAMPOS_DENUNCIA_PT[campo]
+            if tipo in ("string_too_short", "string_too_long"):
+                contexto = item.get("ctx", {})
+                minimo = contexto.get("min_length")
+                maximo = contexto.get("max_length")
+                if minimo is not None:
+                    mensagem = f"{rotulo}: informe pelo menos {minimo} caracteres."
+                elif maximo is not None:
+                    mensagem = f"{rotulo}: limite máximo de {maximo} caracteres."
+            elif tipo == "literal_error":
+                mensagem = f"{rotulo}: use Baixa, Média ou Crítica."
+            elif tipo in ("float_parsing", "int_parsing"):
+                mensagem = f"{rotulo}: informe um número válido."
+            elif tipo == "greater_than_equal" or tipo == "greater_than":
+                mensagem = f"{rotulo}: valor abaixo do limite permitido."
+            elif tipo == "less_than_equal" or tipo == "less_than":
+                mensagem = f"{rotulo}: valor acima do limite permitido."
+            elif tipo == "missing":
+                mensagem = f"{rotulo}: campo obrigatório."
+            else:
+                mensagem = f"{rotulo}: valor inválido."
+        else:
+            mensagem = "Campo inválido ou ausente."
+
+        erros.append({"field": campo, "message": mensagem})
+
+    return {
+        "detail": "Dados da denúncia inválidos.",
+        "errors": erros,
+    }
+
+
+@app.exception_handler(RequestValidationError)
+async def tratar_validacao_requisicao(
+    request: Request,
+    exc: RequestValidationError
+):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        status_code=422,
+        content=formatar_erros_validacao(exc),
+    )
+
+
 class UsuarioCadastro(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
@@ -82,6 +161,22 @@ class DenunciaCadastro(BaseModel):
     endereco: str | None = Field(default=None, max_length=255)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator(
+        "titulo",
+        "descricao",
+        "categoria",
+        "bairro",
+        "endereco",
+        mode="before",
+    )
+    @classmethod
+    def remover_espacos_extras(cls, valor):
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            return valor
+        return valor.strip()
 
 
 class AtualizarStatus(BaseModel):
@@ -326,11 +421,86 @@ def usuario_logado(usuario_id: int = Depends(verificar_token)):
         conexao.close()
 
 
+# Validacao das fotografias
+MAX_FOTO_SIZE = 1024 * 1024
+MAX_FOTO_PIXELS = 12000000
+
+FORMATOS_FOTO = {
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp"
+}
+
+
+def validar_foto(foto: UploadFile | None):
+    if foto is None:
+        return None, None
+
+    conteudo = foto.file.read(MAX_FOTO_SIZE + 1)
+
+    if not conteudo:
+        raise HTTPException(
+            status_code=400,
+            detail="A fotografia está vazia."
+        )
+
+    if len(conteudo) > MAX_FOTO_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="A fotografia deve ter no máximo 1 MB."
+        )
+
+    try:
+        with Image.open(BytesIO(conteudo)) as imagem:
+            formato = imagem.format
+
+            if formato not in FORMATOS_FOTO:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Formato de fotografia não permitido."
+                )
+
+            if imagem.width * imagem.height > MAX_FOTO_PIXELS:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A resolução da fotografia é muito alta."
+                )
+
+            imagem.verify()
+
+        with Image.open(BytesIO(conteudo)) as imagem:
+            imagem.load()
+
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        Image.DecompressionBombError
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Fotografia inválida ou corrompida."
+        )
+
+    return conteudo, FORMATOS_FOTO[formato]
+
+
+
 # Denuncias
 @app.post("/denuncias")
 def cadastrar_denuncia(
     denuncia: DenunciaCadastro,
     usuario_id: int = Depends(verificar_token)
+):
+    return salvar_denuncia(denuncia, usuario_id)
+
+
+def salvar_denuncia(
+    denuncia: DenunciaCadastro,
+    usuario_id: int,
+    foto: bytes | None = None,
+    foto_tipo: str | None = None
 ):
     conexao = conectar_banco()
     cursor = conexao.cursor()
@@ -347,9 +517,11 @@ def cadastrar_denuncia(
                 endereco,
                 latitude,
                 longitude,
-                usuario_id
+                usuario_id,
+                foto,
+                foto_tipo
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
 
         for _ in range(3):
@@ -365,7 +537,9 @@ def cadastrar_denuncia(
                     denuncia.endereco,
                     denuncia.latitude,
                     denuncia.longitude,
-                    usuario_id
+                    usuario_id,
+                    foto,
+                    foto_tipo
                 ))
                 conexao.commit()
                 break
@@ -388,6 +562,45 @@ def cadastrar_denuncia(
         cursor.close()
         conexao.close()
 
+# Cadastro de denuncia com fotografia
+@app.post("/denuncias/com-foto")
+def cadastrar_denuncia_com_foto(
+    titulo: str = Form(...),
+    descricao: str = Form(...),
+    categoria: str = Form(...),
+    gravidade: str = Form("Média"),
+    bairro: str = Form(...),
+    endereco: str | None = Form(None),
+    latitude: float | None = Form(None),
+    longitude: float | None = Form(None),
+    foto: UploadFile | None = File(None),
+    usuario_id: int = Depends(verificar_token)
+):
+    try:
+        denuncia = DenunciaCadastro(
+            titulo=titulo,
+            descricao=descricao,
+            categoria=categoria,
+            gravidade=gravidade,
+            bairro=bairro,
+            endereco=endereco,
+            latitude=latitude,
+            longitude=longitude
+        )
+    except ValidationError as erro:
+        raise HTTPException(
+            status_code=422,
+            detail=formatar_erros_validacao(erro)
+        )
+
+    foto_bytes, foto_tipo = validar_foto(foto)
+
+    return salvar_denuncia(
+        denuncia,
+        usuario_id,
+        foto_bytes,
+        foto_tipo
+    )
 
 @app.get("/public/denuncias")
 def listar_denuncias_publicas():

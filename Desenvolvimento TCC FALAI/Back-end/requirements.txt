@@ -5,3 +5,5 @@ pwdlib[argon2]
 pydantic[email]
 PyJWT
 python-dotenv
+python-multipart
+Pillow
