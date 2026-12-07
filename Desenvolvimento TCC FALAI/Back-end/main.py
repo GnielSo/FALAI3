@@ -1,6 +1,8 @@
 import logging
+import math
 import os
 import secrets
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Literal
@@ -52,8 +54,77 @@ CORS_ORIGINS = [
     if origin.strip()
 ]
 
-if not JWT_SECRET:
-    raise RuntimeError("Configure JWT_SECRET no arquivo .env ou no ambiente.")
+def validar_segredo_jwt(secret):
+    if not secret:
+        raise RuntimeError("Configure JWT_SECRET no arquivo .env ou no ambiente.")
+
+    mensagem_erro = (
+        "JWT_SECRET inseguro ou inválido. Configure uma chave aleatória com "
+        "pelo menos 32 bytes, gerada por uma fonte criptograficamente segura "
+        "(por exemplo, secrets.token_urlsafe(32))."
+    )
+    if not isinstance(secret, str):
+        raise RuntimeError(mensagem_erro)
+
+    if secret != secret.strip():
+        raise RuntimeError(mensagem_erro)
+
+    if len(secret.encode("utf-8")) < 32:
+        raise RuntimeError(mensagem_erro)
+
+    normalizado = "".join(
+        caractere for caractere in secret.casefold() if caractere.isalnum()
+    )
+    marcadores_fracos = (
+        "replacewith",
+        "changeme",
+        "yoursecret",
+        "yourkey",
+        "example",
+        "placeholder",
+        "sample",
+        "password",
+        "default",
+        "secretkey",
+    )
+    if any(marcador in normalizado for marcador in marcadores_fracos):
+        raise RuntimeError(mensagem_erro)
+
+    sequencias = (
+        "abcdefghijklmnopqrstuvwxyz",
+        "0123456789",
+        "qwertyuiop",
+        "asdfghjkl",
+        "zxcvbnm",
+    )
+    for sequencia in sequencias:
+        for inicio in range(len(sequencia) - 7):
+            trecho = sequencia[inicio:inicio + 8]
+            if trecho in normalizado or trecho[::-1] in normalizado:
+                raise RuntimeError(mensagem_erro)
+
+    frequencias = Counter(secret)
+    if len(frequencias) < 8:
+        raise RuntimeError(mensagem_erro)
+
+    entropia = -sum(
+        (frequencia / len(secret)) * math.log2(frequencia / len(secret))
+        for frequencia in frequencias.values()
+    )
+    if entropia < 3.5:
+        raise RuntimeError(mensagem_erro)
+
+    for tamanho_padrao in range(1, min(16, len(secret) // 2) + 1):
+        if (
+            len(secret) % tamanho_padrao == 0
+            and secret == secret[:tamanho_padrao] * (len(secret) // tamanho_padrao)
+        ):
+            raise RuntimeError(mensagem_erro)
+
+    return secret
+
+
+JWT_SECRET = validar_segredo_jwt(JWT_SECRET)
 
 if not MYSQL_CONFIG["user"] or not MYSQL_CONFIG["password"]:
     raise RuntimeError(
